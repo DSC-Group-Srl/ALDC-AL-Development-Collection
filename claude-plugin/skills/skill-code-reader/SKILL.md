@@ -148,6 +148,6 @@ Two notes you read turn out to belong together → `kb_link`.
 
 ### Who writes
 
-Read-only agents (`al-planning-subagent`, `al-review-subagent`, `al-file-reader`, `dredd`)
-may search but never write. They report what they found; the main agent or the orchestrator
+`al-planning-subagent` may search but never write. `al-review-subagent`, `al-file-reader`
+and `dredd` have no KB tools. They report what they found; the main agent or the orchestrator
 (`al-triage`, `al-developer`, `al-architect`, `al-conductor`) writes.
