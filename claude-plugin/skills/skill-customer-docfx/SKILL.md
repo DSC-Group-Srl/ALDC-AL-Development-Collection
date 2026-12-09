@@ -74,7 +74,7 @@ Do not open the AL source to add content. Open it only to check a caption you do
 | What a feature is for, what result it gives | **Yes**, shorter, benefit first |
 | Tutorial | **Yes**, the main case only; drop second tutorials for rare paths |
 | Field and action tables | Only the fields and actions the tutorial does not already explain and a user will touch |
-| A rule the user must know to get the result ("only contacts with an email are sent") | **Yes**, as a plain sentence in the tutorial or the FAQ |
+| A rule the user must know to get the result ("only released orders are sent") | **Yes**, as a plain sentence in the tutorial or the FAQ |
 | A rule about how the app works inside (retries, batch sizes, queue order) | No |
 | Something the customer must have or do (a licence, an external service, a setup step, a permission) | **Yes**, in `requirements.md`, as a requirement |
 | A limit of the version that is a defect or an unfinished part | **No**. Do not document the feature as working either: leave the unfinished part out |
@@ -82,7 +82,7 @@ Do not open the AL source to add content. Open it only to check a caption you do
 | Object IDs, AL names, permission set IDs, operation codes | No. Name the thing by its caption |
 | "To be confirmed", open questions, notes for colleagues | No |
 | Another customer's name, an environment name, a person's name | Never |
-| An API key, password, token or secret as an example value | Never: say what to paste; show the form masked (`xxxx…-us8`) |
+| An API key, password, token or secret as an example value | Never: say what to paste; show the form masked (`PROD-xxxx…`) |
 
 **The rule for limits.** A limit that is a requirement stays, as a requirement. A limit that
 is a defect leaves, together with any sentence that would let the reader believe the
@@ -115,16 +115,16 @@ list: say so in your report, so the developer decides.
   href: getting-started.md
 - name: Come fare             # How to
   items:
-    - name: [Inviare una campagna]
-      href: [send-campaign].md
+    - name: [Registrare un reso]
+      href: [register-return].md
 - name: Domande frequenti     # FAQ
   href: faq.md
 - name: Novità                # What's new
   href: whats-new.md
 ```
 
-Task pages are named after what the user wants to do (`send-campaign.md`), not after the
-app's areas (`campaigns.md`). File names are kebab-case and the same in both languages. A task
+Task pages are named after what the user wants to do (`register-return.md`), not after the
+app's areas (`returns.md`). File names are kebab-case and the same in both languages. A task
 page keeps the file name of the internal page it comes from only when the two cover the same
 thing.
 

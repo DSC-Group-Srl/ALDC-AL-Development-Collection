@@ -11,13 +11,13 @@ check() { if printf '%s' "$2" | grep -qE -- "$3"; then ok "$1"; else bad "$1 :: 
 run() { "$PY" "$HERE/check_customer_guide.py" "$@" 2>&1; echo "exit=$?"; }
 
 mkdir -p "$T/app/src" "$T/guides/customer/it-IT" "$T/guides/customer/en-US"
-printf '{"idRanges":[{"from":18165309,"to":18165358}]}' > "$T/app/app.json"
-printf 'codeunit 18165316 "DSC MCH Sync Engine"\n{\n}\n' > "$T/app/src/a.al"
+printf '{"idRanges":[{"from":70000000,"to":70000049}]}' > "$T/app/app.json"
+printf 'codeunit 70000007 "DSC XYZ Export Engine"\n{\n}\n' > "$T/app/src/a.al"
 G="$T/guides/customer"; A="$T/app/app.json"
 
 # 1. clean guide
-printf '# App\n\nInvia le campagne da Business Central.\n\n1. Apri **Cerca (Alt+Q)**.\n' > "$G/it-IT/index.md"
-printf '# App\n\nSend campaigns from Business Central. Up to 500 contacts.\n' > "$G/en-US/index.md"
+printf '# App\n\nInvia i documenti da Business Central.\n\n1. Apri **Cerca (Alt+Q)**.\n' > "$G/it-IT/index.md"
+printf '# App\n\nSend documents from Business Central. Up to 500 documents.\n' > "$G/en-US/index.md"
 out="$(run "$G" --app-json "$A")"
 check "clean guide passes" "$out" '2 pages, 0 errors, 0 warnings'
 check "clean guide exit 0" "$out" 'exit=0'
@@ -26,13 +26,13 @@ check "clean guide exit 0" "$out" 'exit=0'
 cat > "$G/it-IT/setup.md" <<'EOF'
 # Setup
 In questa versione il campo non ha effetto.
-Crea la voce con ID 18165316.
+Crea la voce con ID 70000007.
 Il valore va ancora da confermare con il cliente.
 ## Diagnostica
 > **Riferimenti tecnici:** vedi il log
 Vedi [la guida interna](../../functional/it-IT/setup.md).
 La codeunit elabora la coda.
-Gestito da DSC MCH Sync Engine.
+Gestito da DSC XYZ Export Engine.
 Controlla il payload della chiamata.
 La funzione non è ancora disponibile.
 3. Scegli **Invia**.
@@ -50,16 +50,16 @@ out="$(run "$G" --app-json "$A" --release)"
 check "--release makes unreviewed an error" "$out" 'error +it-IT/setup.md:[0-9]+ +unreviewed-screenshot'
 
 # 2b. a value that looks like a secret is an error, a masked one is not
-HEXKEY="$(printf "0123456789abcdef%.0s" 1 2)-us8"
+HEXKEY="$(printf "0123456789abcdef%.0s" 1 2)"
 printf '# K\nIncolla `%s` nel campo.\n' "$HEXKEY" > "$G/it-IT/setup.md"
 out="$(run "$G" --app-json "$A")"
 check "catches a key-like value" "$out" 'error +it-IT/setup.md:2 +secret-like-value'
-printf '# K\nLa chiave ha la forma `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-us8`. Vedi getting-started-with-the-app.md e 20261207123456.\n' > "$G/it-IT/setup.md"
+printf '# K\nLa chiave ha la forma `PROD-xxxxxxxxxxxxxxxxxxxxxxxxxxxx`. Vedi getting-started-with-the-app.md e 20261207123456.\n' > "$G/it-IT/setup.md"
 out="$(run "$G" --app-json "$A")"
 check "masked value and plain words pass" "$out" '0 errors'
 
 # 3. a number outside the ID range is fine
-printf '# N\nFino a 18165308 righe e 12345 contatti.\n' > "$G/it-IT/setup.md"
+printf '# N\nFino a 69999999 righe e 12345 documenti.\n' > "$G/it-IT/setup.md"
 out="$(run "$G" --app-json "$A")"
 check "number outside range passes" "$out" '0 errors'
 

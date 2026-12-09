@@ -42,7 +42,7 @@ bc-tutorial-kit read it. Do not rename it.
 | Content | Internal | Customer | Partner |
 |---|---|---|---|
 | "In this version the field has no effect" | yes, under *Limiti di questa versione* | no | no |
-| "Webhooks need an Azure Function relay" (something the customer must have) | yes | yes, as a **requirement** | yes, if it affects an extension |
+| "The integration needs a service account on the external system" (something the customer must have) | yes | yes, as a **requirement** | yes, if it affects an extension |
 | Job queue entry to create, with its object ID | yes, in a technical-references box | the step, without the ID | no |
 | "Check the log page, operation X" | yes, under *Diagnostica* | no | no |
 | What a field means for the business | yes | yes, shorter | no |
@@ -197,7 +197,7 @@ required on every site of every guide:
    its `#` title, a link to the page above it:
 
    ```markdown
-   # Segmenti
+   # Configurazione
 
    [← Introduzione](index.md)
    ```
@@ -232,9 +232,9 @@ gets copied, pasted into the wrong place and reported by secret scanners.
   API key".
 - When the reader needs to recognise the **form** of the value, show it masked, with `x` for
   every secret character and only the non-secret part in clear:
-  `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-us8`.
+  `PROD-xxxxxxxxxxxxxxxxxxxxxxxxxxxx`.
 - The same holds for screenshots: a field that holds a secret goes in `mask` of `capture.json`.
-- Example data that is not secret (customer numbers, item codes, an audience name) stays
+- Example data that is not secret (customer numbers, item codes, a price list code) stays
   concrete, as the tutorial rules require.
 
 The leak check of the customer guide fails on a value that looks like a secret.

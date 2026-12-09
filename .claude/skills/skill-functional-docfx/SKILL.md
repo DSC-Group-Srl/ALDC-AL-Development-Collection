@@ -410,7 +410,7 @@ Tutorial rules:
   app's own records invent plausible values; for option/enum fields use a real option caption.
 - **No secret values** — an API key, password, token or secret is never an example value, not
   even an invented one: the step says "incolla la tua chiave API" and, if the form matters,
-  shows it masked (`xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-us8`). See `skill-guides-common` § *Secrets
+  shows it masked (`PROD-xxxxxxxxxxxxxxxxxxxxxxxxxxxx`). See `skill-guides-common` § *Secrets
   are never written*.
 - **Start from search** — step 1 always opens the starting page, even if it seems obvious.
 - **Messages from the source** — copy `Confirm` and `Error` texts from their labels, translated

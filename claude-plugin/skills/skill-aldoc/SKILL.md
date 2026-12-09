@@ -293,11 +293,11 @@ The catalogue. One table for the whole app, then one section per event.
 ````markdown
 | Event | Publisher | Raised | Can change |
 |---|---|---|---|
-| [OnBeforeSyncContact](#onbeforesynccontact) | codeunit "X Sync Engine" | before a contact is sent | skip the contact (`IsHandled`) |
+| [OnBeforeExportDocument](#onbeforeexportdocument) | codeunit "X Export Engine" | before a document is sent | skip the document (`IsHandled`) |
 
-## OnBeforeSyncContact
+## OnBeforeExportDocument
 
-**Publisher:** codeunit "X Sync Engine" · **Type:** Integration event
+**Publisher:** codeunit "X Export Engine" · **Type:** Integration event
 
 **Raised:** [exactly when: after which check, before which write or call.]
 
@@ -305,7 +305,7 @@ The catalogue. One table for the whole app, then one section per event.
 
 | Name | Type | Direction | Meaning |
 |---|---|---|---|
-| Contact | Record Contact | in | the contact about to be sent |
+| SalesInvoiceHeader | Record "Sales Invoice Header" | in | the posted invoice about to be sent |
 | IsHandled | Boolean | var | set to `true` to skip the standard send |
 
 **What the app has already done:** [...]  **What it does next:** [...]
@@ -315,10 +315,12 @@ The catalogue. One table for the whole app, then one section per event.
 **Example**
 
 ```al
-[EventSubscriber(ObjectType::Codeunit, Codeunit::"X Sync Engine", OnBeforeSyncContact, '', false, false)]
-local procedure SkipTestContacts(Contact: Record Contact; var IsHandled: Boolean)
+[EventSubscriber(ObjectType::Codeunit, Codeunit::"X Export Engine", OnBeforeExportDocument, '', false, false)]
+local procedure SkipTestCustomer(SalesInvoiceHeader: Record "Sales Invoice Header"; var IsHandled: Boolean)
+var
+    TestCustomerNoTok: Label 'TEST', Locked = true;
 begin
-    if Contact."E-Mail".EndsWith('@example.com') then
+    if SalesInvoiceHeader."Sell-to Customer No." = TestCustomerNoTok then
         IsHandled := true;
 end;
 ```
@@ -336,7 +338,7 @@ implements it in the app, and how a partner supplies their own implementation.
 ### articles/extension-scenarios.md
 
 Three to six worked examples of what a partner is likely to want ("send an extra field",
-"skip some records", "run my code after a campaign is sent"). Each: the goal, which event or
+"skip some records", "run my code after a document is sent"). Each: the goal, which event or
 procedure to use and why, the code, and what to watch out for. A scenario that needs
 something unreachable is not written: it goes to **Findings for the developer**.
 

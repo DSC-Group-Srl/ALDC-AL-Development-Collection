@@ -7,10 +7,10 @@ never draw one in another tool.
 ````markdown
 ```mermaid
 flowchart TD
-    A[Contatto modificato] --> B{Idoneo?}
-    B -- Sì --> C[Riga in Coda sincronizzazione]
+    A[Fattura registrata] --> B{Da inviare?}
+    B -- Sì --> C[Riga in Coda invii]
     B -- No --> D[Nessuna azione]
-    C --> E[Coda processi invia a Mailchimp]
+    C --> E[Coda processi invia al servizio esterno]
 ```
 ````
 
@@ -19,7 +19,7 @@ flowchart TD
 | Guide | Diagram | When |
 |---|---|---|
 | Internal | `flowchart` | One per process with more than three steps or with a decision. It goes in the page's `## Come funziona` / `## How it works` section. |
-| Internal | `stateDiagram-v2` | A record with a status field the user follows (queue entry, campaign, document). |
+| Internal | `stateDiagram-v2` | A record with a status field the user follows (queue entry, request, document). |
 | Partner | `flowchart` | The logic flow of each subsystem, in `articles/flows.md`. |
 | Partner | `sequenceDiagram` | Calls to an external service, and the exact point where each event is raised. |
 | Partner | `erDiagram` | The data model, in `articles/data-model.md`. |
@@ -52,13 +52,13 @@ happened and what has not:
 ````markdown
 ```mermaid
 sequenceDiagram
-    participant S as Sync Engine
-    participant M as Mailchimp API
+    participant S as Export Engine
+    participant M as External API
     S->>S: CheckEligibility
-    Note over S: OnBeforeSyncContact (IsHandled)
-    S->>M: PUT /lists/{id}/members/{hash}
+    Note over S: OnBeforeExportDocument (IsHandled)
+    S->>M: POST /documents
     M-->>S: 200
-    Note over S: OnAfterSyncContact
+    Note over S: OnAfterExportDocument
 ```
 ````
 
