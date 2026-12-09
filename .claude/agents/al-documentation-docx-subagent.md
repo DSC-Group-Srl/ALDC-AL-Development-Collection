@@ -42,9 +42,12 @@ Invoke `Skill(skill: "bc-dev:skill-functional-docx")`. Apply its phases:
 
 1. **Fase 0** — already done; use the metadata passed in your instructions (client name, title,
    author, supervisor, version, date, notes, doc type DAF/MAN).
-2. **Fase 1** — analyze the AL source (and, if `al-documentation-subagent`'s functional site
-   already exists for this app, reuse its workflow inventory instead of re-deriving it from
-   scratch) to identify user workflows, BC entities in functional terms, and AS-IS/TO-BE where
+2. **Fase 1** — find the source of the content. A **MAN** goes to the customer: when the
+   customer guide exists (`guides/customer/it-IT/`, or the path your instructions give), it is
+   the source, already cleared of internal content; never copy from the internal guide
+   (`guides/functional/`) its *Limiti di questa versione*, *Diagnostica* or technical-references
+   boxes into a manual. A **DAF** is written from the AL source and the internal guide. With
+   neither guide, analyze the AL source. From that source, identify user workflows, BC entities in functional terms, and AS-IS/TO-BE where
    applicable. Produce the section outline yourself — don't pause for confirmation.
 3. **Fase 2** — write the content following the skill's writing rules (plain language, BC UI
    captions in bold, no technical identifiers, prose vs. lists per the skill's own guidance).

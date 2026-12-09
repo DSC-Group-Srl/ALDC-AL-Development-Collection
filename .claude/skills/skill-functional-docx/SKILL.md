@@ -72,6 +72,10 @@ Valgono in aggiunta alle regole di scrittura della skill dsc-docs del tipo:
   variabili, eventi, permission set tecniche. Le autorizzazioni si descrivono come ruoli.
 - Funzionalità standard BC non modificate: solo quando servono a dare contesto al workflow
   personalizzato.
+- Fonte per un **manuale (MAN)**: se nel repo esiste la guida clienti (`guides/customer/it-IT/`),
+  parti da quella. Dalla guida interna (`guides/functional/`) non copiare mai nel documento
+  per il cliente le sezioni *Limiti di questa versione* e *Diagnostica* né i riquadri
+  *Riferimenti tecnici*: sono scritti per i consulenti DSC.
 - Personalizzazione vs standard: dillo chiaramente quando un comportamento è una personalizzazione
   DSC per quel cliente.
 - **Stime nel DAF**: capitolo *Stima e modalità di consuntivazione* di
