@@ -93,7 +93,7 @@ segui la verifica di `skill-brand-dsc` (PDF e lettura delle pagine quando c'è O
 ### Dove salvare il file (repository)
 
 Mai una cartella inventata sul momento. `guides/word/` contiene **solo** i documenti che
-descrivono l'app per chi la usa: manuali e tutorial. Tutto quello che riguarda un progetto o un
+descrivono l'app per chi la usa: manuali, tutorial e note di rilascio. Tutto quello che riguarda un progetto o un
 cliente (analisi, stime, verbali e documenti di riunione con il cliente) non va mai sotto
 `guides/`.
 
@@ -101,6 +101,7 @@ cliente (analisi, stime, verbali e documenti di riunione con il cliente) non va 
 |---|---|
 | MAN — Manuale utente / guida operativa dell'app | `guides/word/Manuals/` |
 | Tutorial dell'app in Word | `guides/word/Tutorials/` |
+| Note di rilascio dell'app | `guides/word/Release Notes/` |
 | DAF — Analisi funzionale | `app/requirements/in-progress/<requisito>/` |
 | Stima, offerta, verbale o documento di riunione con il cliente | `app/requirements/in-progress/<requisito>/` |
 
@@ -134,7 +135,7 @@ manuale invece di scegliere tu.
       (`dscdoc.py` non segnala problemi, PDF guardato)
 - [ ] Nessun termine tecnico BC esposto al cliente (object ID, nomi AL, codeunit)
 - [ ] Campi e azioni BC in **grassetto** con la caption it-IT esatta
-- [ ] Manuale o tutorial in `guides/word/{Manuals,Tutorials}/`; DAF, stima o verbale nella cartella
+- [ ] Manuale, tutorial o note di rilascio in `guides/word/{Manuals,Tutorials,Release Notes}/`; DAF, stima o verbale nella cartella
       del requisito, mai sotto `guides/`; non ignorato da git, con il `.md` accanto
 
 ## Note operative

@@ -69,10 +69,11 @@ guides/                     ← repo root, sibling of app/; never inside app/
 │   ├── it-IT/              the hand-written articles, in Italian
 │   └── en-US/              the same articles in English + the generated reference
 ├── guides-status.json      where each guide is in the process below
-└── word/                   Word manuals and tutorials of the app (skill-functional-docx)
+└── word/                   Word manuals, tutorials and release notes of the app (skill-functional-docx)
 ```
 
-`word/` holds only documents that describe the app to its users: `Manuals/` and `Tutorials/`.
+`word/` holds only documents that describe the app to its users: `Manuals/`, `Tutorials/`
+and `Release Notes/`.
 Analyses (DAF), estimates, offers and meeting documents with the customer belong to a project,
 not to the app: they go in the requirement folder (`app/requirements/in-progress/<req>/`),
 never under `guides/`.

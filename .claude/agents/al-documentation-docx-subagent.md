@@ -77,7 +77,7 @@ Invoke `Skill(skill: "bc-dev:skill-functional-docx")`. Apply its phases:
 - Read AL source and existing documentation (functional site content, if present) for context
 - Write/Edit the `.docx` output and its `.md` source only: a MAN under `guides/word/Manuals/`, a
   DAF in the requirement folder (`guides/word/` holds only manuals and tutorials of the app,
-  never analyses, estimates or meeting documents), plus the `.gitignore` exception the skill
+  plus release notes; never analyses, estimates or meeting documents), plus the `.gitignore` exception the skill
   prescribes when the repo ignores `*.docx`
 - Run dsc-docs' `dscdoc.py` (and `aggiorna-e-pdf.ps1` on Windows with Office) via Bash
 
