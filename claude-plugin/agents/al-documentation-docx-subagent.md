@@ -65,7 +65,7 @@ Invoke `Skill(skill: "bc-dev:skill-functional-docx")`. Apply its phases:
 ```markdown
 ## Client Document: {app name} — {DAF | MAN}
 
-**Output file:** {guides/word/{DAF|Manuals|Release Notes}/…, per the skill's "Dove salvare il file" and naming convention}
+**Output file:** {MAN: guides/word/Manuals/… | DAF: app/requirements/in-progress/<requirement>/…, per the skill's "Dove salvare il file" and naming convention}
 **Checklist:** {✅ all items passed | ⚠️ list failing items}
 **[DA CHIARIRE] flags:** {None | list, each with its section}
 **Validation:** {✅ dscdoc.py reported no issues, PDF checked | ⚠️ issue}
@@ -75,8 +75,10 @@ Invoke `Skill(skill: "bc-dev:skill-functional-docx")`. Apply its phases:
 
 **CAN:**
 - Read AL source and existing documentation (functional site content, if present) for context
-- Write/Edit the `.docx` output and its `.md` source only, under `guides/word/` (plus the
-  `.gitignore` exception the skill prescribes when the repo ignores `*.docx`)
+- Write/Edit the `.docx` output and its `.md` source only: a MAN under `guides/word/Manuals/`, a
+  DAF in the requirement folder (`guides/word/` holds only manuals and tutorials of the app,
+  never analyses, estimates or meeting documents), plus the `.gitignore` exception the skill
+  prescribes when the repo ignores `*.docx`
 - Run dsc-docs' `dscdoc.py` (and `aggiorna-e-pdf.ps1` on Windows with Office) via Bash
 
 **CANNOT:**
