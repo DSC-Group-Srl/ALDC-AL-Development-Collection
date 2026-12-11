@@ -1,4 +1,10 @@
 # ALDC Core Changelog
+## [10.18.0] - 2026-12-11
+
+### Fixed
+
+- **Given/When/Then step lines in test codeunits** (`// [FEATURE]`, `[SCENARIO]`, `[GIVEN]`, `[WHEN]`, `[THEN]`; one per step, tag in brackets, short text) are an explicit exception to the no-comments rule in `Subtype = Test` codeunits. The guard accepts exactly this format there and denies it elsewhere; `al-comment-cleanup`, dredd Check J, `skill-testing`, the implement and review subagents and the rules now agree (dscgroup-bc-nav-agentic-dev#129).
+
 ## [10.17.0] - 2026-12-11
 
 ### Fixed
