@@ -69,7 +69,14 @@ Invoke `Skill(skill: "bc-dev:skill-functional-docx")`. Apply its phases:
 **Checklist:** {✅ all items passed | ⚠️ list failing items}
 **[DA CHIARIRE] flags:** {None | list, each with its section}
 **Validation:** {✅ dscdoc.py reported no issues, PDF checked | ⚠️ issue}
+
+### KB
+- {decision | customer} · {title} · {what, why} · names: {customer, app}
+(or: - none)
 ```
+
+`### KB`: a choice for this customer's document that is not in the code (scope, a
+`[DA CHIARIRE]` the conductor resolved). No KB tools; your caller writes it (`bc-dev:skill-code-reader` § *Who writes*).
 
 ## Tool Boundaries
 

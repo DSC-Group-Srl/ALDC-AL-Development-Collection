@@ -20,5 +20,5 @@
 # of the estate, and is not required for normal use.
 
 url=https://github.com/microsoft/BCQuality.git
-ref=v1.10
-pin=b58d29b1c1a2af993bfa90009daf74a2376f7905
+ref=v1.11
+pin=39daa488c3eb2bb5ecf90df519a3768d8abe69ec

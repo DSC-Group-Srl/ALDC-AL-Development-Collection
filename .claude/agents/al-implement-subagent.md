@@ -93,8 +93,12 @@ are authoritative. Domain depth: `.claude/aldc-rules/al-*.md` (fallback
    governs; open the article only if you do not remember its rule). Not applied → apply it
    now, or add it to **Knowledge Deviations** with the concrete reason. Then run
    `bash "${CLAUDE_PLUGIN_ROOT}/tools/al-lint/al-lint.sh" --root <worktree> --changed-lines --base HEAD --format json`
-   and fix each hit on your lines, or declare it (`lint:<slug>` — reason). Exit 1/2 → write
-   `al-lint did not run` and go on. Recompile (step 4) if you changed code.
+   and fix every hit on your lines (blocking: `stable` and `experimental`, tier A and B; only
+   `info` is advisory), recompile (step 4) and re-run until none is left. The WP is not
+   complete while one remains. The only exception is a confirmed false positive: list it under
+   Issues as `lint-fp:<slug>` — reason (the conductor files it as plugin feedback). Never
+   "decided not to fix". Exit 1/2 → write `al-lint did not run` under Blockers: a failed gate,
+   not a skip.
 7. **Return** the summary below. Do not re-read files already in context.
 
 A WP that genuinely cannot have tests (permission set, translations) says why under Tests.
@@ -116,7 +120,7 @@ diagnostics on those files, return the same summary with `WP-shared`.
 - `microsoft/knowledge/<domain>/<file>.md` — {why not applied}
 (or: - none)
 
-`🔎 worklist check: {prescribed} articles · {applied} applied · {declared} declared · lint {n} fixed, {d} declared | lint did not run`
+`🔎 worklist check: {prescribed} articles · {applied} applied · {declared} declared · lint {n} fixed, {f} lint-fp | lint did not run`
 
 ### Objects
 - {Type} {ID} "{Name}" — created|modified — {purpose}
@@ -140,11 +144,21 @@ diagnostics on those files, return the same summary with `WP-shared`.
 - Deviations from spec: {… | none}
 - Blockers: {… incl. TOOL_BLOCKED | none}
 - Unplanned findings: {one line each, what/where | none} — the conductor triages them
+- Lint false positives: {`lint-fp:<slug>` file:line — reason, … | none}
 - Fix root cause: {impl-bug | test-bug | spec-gap | missing-symbol | env | flaky | style | other}
   (fix rounds only — what was really wrong: the production code, the test itself, a spec that
   was ambiguous or silent, a symbol/event that did not exist as assumed, the environment, a
   flaky test, a style/analyzer finding, other)
+
+### KB
+- {decision | bug} · {title} · {what was chosen or found, why, alternatives turned down} · names: {customer, app, objects}
+(or: - none)
 ```
+
+`### KB`: every choice you made that the WP spec did not dictate, a workaround and why, an
+approach that did not work, a root cause found in a fix round — one line each, in words (no
+WP or wave labels). You have no KB tools; the conductor writes these lines
+(`bc-dev:skill-code-reader` § *Who writes*).
 
 Replace `{wave}` with the wave number the conductor gave you (the `Phase N` token is how the
 metrics tie your record to the run).

@@ -198,7 +198,15 @@ one line.
 **Developer site:** {partner guide (skill-aldoc) | internals (skill-developer-docfx)}: {updated | recompile needed | not run (not final pass) | not in scope}
 **Findings for the developer:** {none | unreachable event/procedure, internal text in a comment: file:line}
 **Warnings:** {none | plain list}
+
+### KB
+- {decision | app} · {title} · {what, why, alternatives turned down} · names: {customer, app, objects}
+(or: - none)
 ```
+
+`### KB`: what this pass settled that is not in the code — a feature left out of the customer
+guide and why, a terminology or structure choice agreed, a behaviour found while documenting.
+You have no KB tools; your caller writes these lines (`bc-dev:skill-code-reader` § *Who writes*).
 
 ## Tool Boundaries
 

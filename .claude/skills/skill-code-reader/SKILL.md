@@ -114,26 +114,44 @@ read and write it. The developer may know it exists: you can name it.
 - `confidence: low` means "to verify". Never state it as a fact.
 - Not connected → say so in one line and go on without it.
 
-### Write at the end of the work
+### Write every decision, when it happens
 
-Write silently: no permission prompt. One `kb_write` per durable fact, at the natural end of
-the work, not while it is still moving.
+The KB is how DSC tracks why the code is the way it is. Write more, not less: every decision
+gets a note. Silent, no permission prompt, one `kb_write` per fact.
 
-Write:
-- **bug** — the root cause, the affected objects, the fix or fix proposal, and once fixed the
-  version or PR (`fixedIn`, `source`).
-- **decision** — the design chosen and why, plus the options turned down.
+What (`type`):
+- **decision** — every decision taken with the user: the choice, the reason, the alternatives
+  turned down. Also design and architecture choices, a convention agreed for a customer or an
+  app, a scope cut (what was left out, why), a rule promoted or changed (e.g. "al-lint findings
+  are blocking"), and an approach tried that did not work (title `Not: …`, and why).
+- **bug** — the root cause, the affected objects, the fix or fix proposal, once fixed the
+  version or PR (`fixedIn`, `source`); a workaround and why it was chosen over the real fix.
 - **customer / app / object** — a stable fact about a customer, a process or an app that is not
   in the code.
 
+When — at the moment, not only at the very end:
+- right after the user confirms a decision;
+- when a root cause is proven, and again when its fix lands;
+- at the end of each conductor wave and of the plan, of a triage, of a developer task: a
+  short sweep for what is not written yet.
+
+A subagent's report with a `### KB` section → the agent that called it writes each line
+(see *Who writes*).
+
 Never write: chatter, temporary states ("tests are running"), code dumps, personal data (people
-are roles: "the customer's warehouse manager"), secrets, or what the code already says.
+are roles: "the customer's warehouse manager"), secrets, or what the code already says. A fact
+seen on one developer's local container or sandbox → write it in general form, no machine name.
 
 Steps:
+0. `kb_search` the subject first (with `customer`): a note on the same thing → update it
+   (the plan's append placement) or `supersedes` it; never a duplicate.
 1. `kb_write` with `mode: "plan"`, `type`, `title`, `body` (Markdown, e.g. `## Sintomo`,
-   `## Causa`, `## Soluzione`), `names` (customer, apps, objects such as
-   `"Sales Header.Posting Date"`, the Issue `"IL-1234"`), `fixedIn` and `source` when known,
-   `tool` (your agent name, e.g. `"al-triage"`).
+   `## Causa`, `## Soluzione`, or `## Decisione`, `## Motivo`, `## Scartate`), `names`
+   (customer, apps, objects such as `"Sales Header.Posting Date"`, the Business Central Issue
+   `issueListRef` such as `"DSC21-612"`, or a GitHub `owner/repo#123`), `fixedIn` and `source`
+   when known, `tool` (your agent name, e.g. `"al-triage"`). Those are the only codes: no
+   work-package, wave or plan labels (describe them in words). A real reference refused → repeat
+   the same call.
 2. Read the answer: `candidates` (similar notes), `placement` (new note, or append to an
    existing one), `importance`, `confidence`, `askUserForever`, `planId` (valid 15 minutes).
 3. `kb_write` with `mode: "commit"`, `planId`, `placement` (keep it, or override), and `links`
@@ -148,6 +166,17 @@ Two notes you read turn out to belong together → `kb_link`.
 
 ### Who writes
 
-`al-planning-subagent` may search but never write. `al-review-subagent`, `al-file-reader`
-and `dredd` have no KB tools. They report what they found; the main agent or the orchestrator
-(`al-triage`, `al-developer`, `al-architect`, `al-conductor`) writes.
+`al-triage`, `al-developer`, `al-architect` and `al-conductor` write. Every other agent has no
+write tools (`al-planning-subagent` searches only) and must not get them: it ends its report
+with a `### KB` section, one line per fact, in this shape —
+
+```markdown
+### KB
+- decision · {title} · {what was decided, why, alternatives turned down} · names: {customer, app, objects, Issue}
+- bug · {title} · {root cause, fix or workaround and why} · names: {…}
+(or: - none)
+```
+
+The caller (`al-conductor` for its subagents, `al-developer` for what it delegates, the main
+thread for a top-level agent) `kb_search`es and writes each line with its own `tool` name, in
+the same turn it reads the report. A `### KB` line is never dropped silently.

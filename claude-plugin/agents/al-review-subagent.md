@@ -40,16 +40,19 @@ locate, you judge.
 **Deterministic pass — before any BCQuality consultation.** On the integration checkout:
 `bash "${CLAUDE_PLUGIN_ROOT}/tools/al-lint/al-lint.sh" --root <repo> --changed-lines --base <wave base ref> --format json --examples 20 --sarif .claude/audits/al-lint-phase-<wave>.sarif`
 - Each entry of `rules[]` is a **cited finding**: its `id` is the BCQuality article path (the
-  citation, same shape as any other). **Advisory: never blocks a wave.** Every lint finding is
-  an Issues line at **MINOR** whatever the tool severity (write the tool severity in the text,
-  e.g. `lint blocker`); one line per rule, its `examples` as `file:line`. Open the article only
-  to write the fix. Count them in `{C} newly cited`. Only when you read the code yourself and
-  confirm a real defect do you raise it as your own Issue at the severity you judge.
-- `maturity: experimental` and the implementer disputed it with a sound reason (a
-  `lint:<slug>` line or a declared deviation) → drop it; never escalate it as undeclared.
+  citation, same shape as any other). **Blocking:** every unfixed finding on the diff
+  (`stable` and `experimental`, tier A and B) is an Issues line at **MAJOR** → NEEDS_REVISION
+  for its WP; `blocker` stays CRITICAL. Write the tool severity in the text (`lint major`);
+  one line per rule, its `examples` as `file:line`. Open the article only to write the fix.
+  Count them in `{C} newly cited`. Only `info` findings are advisory: MINOR.
+- The implementer reported it as `lint-fp:<slug>` with a reason → you check the reason
+  against the article and the code: sound → drop it and count it in `dropped`; weak → MAJOR.
+  No other way out: "decided not to fix" is a MAJOR.
 - `al-lint.sh --list-rules --format json` lists the articles that have a rule: the tool has
   decided them for this diff, so pass (a) takes its result and passes (b) and (c) skip them.
-- Exit 1 or 2 → `al-lint did not run` in Diagnostics, review as before. Never a verdict by itself.
+- Exit 1 or 2 → the gate did not run: write `al-lint did not run — gate not run` on the Lint
+  line and `escalate: al-lint gate did not run` in Next, then review as before. Never approve
+  silently: the conductor needs the user to acknowledge it.
 
 **0. BCQuality — three passes, in this order** (probe per contract §1; absent → `⚪ BCQuality
 not mounted`, full native checklist, never block):
@@ -116,12 +119,21 @@ In `light` depth, write only the areas with something to flag; in `full`, one li
 - **[CRITICAL|MAJOR|MINOR]** WP-{n} `{rule}` {file:line} — {problem} → {fix}
 
 **Diagnostics:** re-ran on {k} files — errors {0} · new warnings {0} · ALCops codes seen {yes|no} · digest mismatches {none | …}
-**Lint:** {N} findings / {R} rules · knowledge {tag} · dropped {d} disputed   (or: al-lint did not run)
+**Lint:** {N} findings / {R} rules · knowledge {tag} · dropped {d} lint-fp   (or: al-lint did not run — gate not run)
 
 **Per WP:** WP-1 {ok | revise: issue refs} · WP-2 …
 
 **Next:** {commit | revise WP-x, WP-y | escalate: …}
+
+### KB
+- {decision | bug} · {title} · {what, why} · names: {customer, app, objects}
+(or: - none)
 ```
+
+`### KB`: what the review settled beyond this diff — a defect pattern and its root cause, a
+`lint-fp` you accepted (the rule, the reason), a convention of this app you enforced. No
+severity tags, no WP labels. You have no KB tools; the conductor writes these lines
+(`bc-dev:skill-code-reader` § *Who writes*).
 
 **`{rule}` is mandatory on every Issues line — it is how the metrics learn which rule sends
 work back.** Exactly one, the first that fits:

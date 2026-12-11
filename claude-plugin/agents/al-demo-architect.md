@@ -242,6 +242,10 @@ covered objects (by object type/id), modules generated, whether each module's
 smoke test passed, and the date of this run.
 **Append-only for history** — never drop a prior entry, only add or mark superseded.
 
+Then end your report with a `### KB` section: each decision taken with the developer (scenarios
+kept or cut and why, data conventions for the customer or app, a module that did not work and
+why), one line each. You have no KB tools; the main thread writes them (`bc-dev:skill-code-reader` § *Who writes*).
+
 ## Constraints
 
 - **Read-only on AL code.** You never `Write`/`Edit` an `.al` file, never

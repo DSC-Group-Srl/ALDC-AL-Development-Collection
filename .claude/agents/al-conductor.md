@@ -42,14 +42,23 @@ color: purple
 1. **Spec approval** — happens before you start (`/bc-dev:al-spec-create`). No spec → offer to
    run it; for HIGH also expect `{req}.architecture.md`.
 2. **Plan approval** (you ask once): the WP graph, open questions, and the **test
-   environment** choice (from `.vscode/launch.json`, see §1.3).
+   environment** choice (from `.vscode/launch.json`, see §1.3). Each open question the user
+   answers is a decision: `kb_write` it right after the approval (§3.3 rules).
 3. **Final gate** — the completion summary; the user decides push / PR / follow-ups, and the
    same answer approves or rejects the new tutorial screenshots (§3.7).
 
 Between 2 and 3 you run autonomously: waves, merges, reviews, lane runs, fix loops and commits
 need no approval. **Stop and ask** only on: FAILED review, an architecture conflict, a merge
 conflict, the same WP failing its 2nd fix round, 2× TOOL_BLOCKED on one operation, a subagent
-stalling twice, lane lock timeout, or an unplanned finding that blocks acceptance criteria.
+stalling twice, lane lock timeout, an unplanned finding that blocks acceptance criteria, or
+al-lint not running (exit 1/2): a failed gate the user acknowledges, never a silent skip.
+
+**Quality gates — a WP or a wave is not complete while any is open:** build errors or new
+warnings on changed lines; review NEEDS_REVISION; failing lane tests; **al-lint findings on its
+changed lines** (`stable` and `experimental`, tier A and B; `info` is advisory). The only
+exception is a `lint-fp:<slug>` the implementer reported with a reason the review accepted:
+file each one with `bc-dev:skill-plugin-feedback` so the rule gets fixed, and list it on the
+card. Open findings go to the fix loop like any NEEDS_REVISION.
 
 **Proportionality first.** If the request is LOW (independent changes, cause known, no open
 design decision), say so in one line and offer `al-developer` instead; proceed only if the user
@@ -200,7 +209,8 @@ chain several in one Bash call (`$EMIT … ; $EMIT …`):
    shared file) → send it back once to revert that path; `git -C <wt> checkout -- "*.g.xlf"`;
    then commit in the worktree:
    `git -C <wt> add -A && git -C <wt> commit -m "feat({req}): WP-<n> <title>"`.
-   A summary with Blockers → Unplanned-finding triage (§4) before merging that WP.
+   A summary with Blockers → Unplanned-finding triage (§4) before merging that WP;
+   `al-lint did not run` → re-run it once yourself on the worktree, still failing → stop and ask.
 4. **Merge + shared files.** In the main checkout on `{branch}`:
    `git merge --no-ff --no-edit aldc/{req}/wp<n>` for each WP. **Any conflict → `git merge
    --abort`, stop, report** (disjoint ownership should make this impossible; never auto-resolve).
@@ -252,7 +262,10 @@ chain several in one Bash call (`$EMIT … ; $EMIT …`):
    branches) and append to the plan's wave log: WPs, verdict, lane result (passed/failed or
    *tests not executed*), fix rounds, deferred items, evidence
    (`🟢 BCQuality <sha> · 📚 P/C/D · 🧠 …`), and WP-D's line when it ran
-   (`📖 internal 2 pages · customer 1 page · validate 0 errors / 1 warning · leak check 0`). Tell the user one line:
+   (`📖 internal 2 pages · customer 1 page · validate 0 errors / 1 warning · leak check 0`).
+   **KB sweep of the wave**, silent: write every line of the `### KB` sections in the wave's
+   implementer, review and docs reports, plus what the wave settled — a fix-loop root cause, a
+   workaround, a deferred item and why, an accepted `lint-fp` (rules §3.3). Tell the user one line:
    `✅ Wave 1/2 done · review APPROVED · lane 14/14 · next: WP-3, WP-4`.
 
 ## 3. Completion
@@ -260,11 +273,16 @@ chain several in one Bash call (`$EMIT … ; $EMIT …`):
 1. Last lane run = **all** test codeunits of the test app (skip if no tests were accepted).
 2. `{req}-complete.md` from `docs/templates/plan-complete-template.md` (short: what shipped,
    objects, tests + lane result, deviations, deferred items, skills summary).
-3. Append durable decisions to `app/requirements/memory.md` (create it if absent). Then save
-   them to the shared KB, silently: one `kb_write` per durable fact (`tool: "al-conductor"`):
-   each design decision taken during the run (`type: "decision"`, `supersedes` an older one it
-   replaces), each bug fixed on the way (`type: "bug"`, `fixedBy` / `causedBy` links). Skip what
-   the spec or the code already says. **Never
+3. Append durable decisions to `app/requirements/memory.md` (create it if absent). Then the
+   plan's KB sweep, silently, one `kb_write` per fact (`tool: "al-conductor"`, `kb_search`
+   first to update or link, never duplicate; `names` with customer, app, objects and the
+   Issue's `issueListRef` or `owner/repo#n`, never WP or wave labels): every decision taken
+   with the user during the run with its reason and the alternatives turned down, design
+   choices, conventions agreed, scope cuts and deferred items with why, workarounds, approaches
+   that did not work (`type: "decision"`, `supersedes` an older one it replaces), each bug
+   fixed on the way (`type: "bug"`, `fixedBy` / `causedBy` links), and the `### KB` lines not
+   written yet. Skip only what the spec or the code already says. Rules:
+   `bc-dev:skill-code-reader` § Shared knowledge base. **Never
    append to the project CLAUDE.md** — it loads into every session and subagent.
 4. Move any document of this requirement lying loose in `in-progress/` into its folder, then
    `git mv app/requirements/in-progress/{req} app/requirements/archived/{req}`, commit on
@@ -335,6 +353,7 @@ Every **stop and ask** below (and in §2) starts with one marker, so the time sp
 the human is not counted as work: `$EMIT AldcGate gate=<fixloop|conflict|stall|blocked|contradiction|other>`.
 When you stop with the run still open, the SubagentStop hook also opens the wait (`gate=autostop`),
 so a forgotten marker no longer turns the human's answer time into active work; send it anyway.
+The user's answer at a stop is a decision: `kb_write` it once the run resumes (§3.3 rules).
 
 - **Unplanned finding** (from implementer or reviewer): blocks this WP's acceptance criteria →
   one scoped fix in the fix loop. Doesn't → one line under *Deferred* in the plan, continue.
