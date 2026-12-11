@@ -1,7 +1,7 @@
 tool=dsc-al-lint
 version=0.1.0
 repository=DSC-Group-Srl/dsc-code-reader
-commit=04ed81fe8d9986bd8cef0178c3372ed6d4dd0e88
+commit=37f2b31e938b675ffe927351d8fca67c8405f151
 built=2026-12-11
 bcquality_repository=microsoft/BCQuality
 bcquality_ref=v1.11

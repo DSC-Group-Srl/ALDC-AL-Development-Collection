@@ -1,4 +1,12 @@
 # ALDC Core Changelog
+## [11.0.0] - 2026-12-11
+
+### Changed
+
+- **BCQuality v1.11** (pin `39daa488`): 137 new articles (sales-purchase, warehouse, finance-extensions, projects, manufacturing, inventory, pricing, subscription-billing, Shopify, service, e-documents, xmlport…), 23 changed, 1 removed. `al-lint` rebuilt from dsc-code-reader `37f2b31` with the full re-triage: 492 articles, 97 tier A, 217 tier B, 178 tier C.
+- **al-lint is blocking** (breaking): findings on changed lines must be fixed before `al-developer`, a conductor work package or a wave is done; `al-review-subagent` answers NEEDS_REVISION on unfixed findings; al-lint not running is a failed gate the user acknowledges. `stable` and `experimental` rules are enforced, `info` stays advisory. A confirmed false positive is reported as `lint-fp:<slug>` and filed as plugin feedback.
+- **Every decision goes to the shared knowledge base** as it happens (choice, reason, alternatives turned down, conventions, scope cuts, workarounds, failed attempts, each `lint-fp`); agents without KB write tools end their report with a `### KB` section that the caller writes.
+
 ## [10.18.0] - 2026-12-11
 
 ### Fixed
