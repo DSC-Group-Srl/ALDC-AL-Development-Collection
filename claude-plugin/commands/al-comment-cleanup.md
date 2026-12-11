@@ -10,9 +10,12 @@ argument-hint: "[folder or app path]"
 
 # AL comment cleanup
 
-DSC hard rule: code carries no comments except `///` doc comments (and, in test codeunits, the
-`// [FEATURE] [SCENARIO] [GIVEN] [WHEN] [THEN]` lines, and the required comment beside each
-`Commit()`). The comment guard stops new ones; this
+DSC hard rule: code carries no comments except `///` doc comments (and, in test codeunits
+(`Subtype = Test`), the test step lines — one per step, tag in square brackets then a short text:
+`// [FEATURE]`, `// [SCENARIO]`, `// [GIVEN]`, `// [WHEN]`, `// [THEN]` — and the required
+comment beside each `Commit()`). The scan does not list those step lines in test codeunits, and
+this command never removes or rewrites them; a step line outside a test codeunit is listed and
+removed like any other comment. The comment guard stops new ones; this
 command removes the ones already there. Old comments are not harmless: agents read them as
 instructions, and many were left by AI and are stale or wrong.
 
@@ -37,7 +40,9 @@ The main thread never edits AL itself (main-thread guard).
 Brief for each task (fill in the file list and the comment list for those files):
 
 > Remove the comments listed below from these AL files. DSC hard rule: no comments in code except
-> `///` doc comments (and `// [GIVEN]`-style lines in test codeunits). Keep the one comment
+> `///` doc comments (and, in `Subtype = Test` codeunits, the step lines `// [FEATURE] ...`,
+> `// [SCENARIO] ...`, `// [GIVEN] ...`, `// [WHEN] ...`, `// [THEN] ...`: never touch those,
+> they are not in the list). Keep the one comment
 > beside each `Commit()`: it is required; if a `Commit()` has none, add one saying why it commits
 > there. Do not commit and do not
 > create branches: other batches run in the same working tree. For each comment decide:

@@ -101,18 +101,23 @@ Write comprehensive unit tests that ensure reliability of business logic.
 - Create test data factories for consistent test setup
 - Always try to use standard library codeunits to create data and post documents
 - When creating tests, use descriptive names that follow given/when/then pattern and include comprehensive assertions to validate expected behavior.
+- Mark the steps with one `//` line each, tag in square brackets then a short text:
+  `// [SCENARIO] ...`, `// [GIVEN] ...`, `// [WHEN] ...`, `// [THEN] ...` (and optionally
+  `// [FEATURE] ...`). These step lines are the only comments allowed in a test codeunit
+  (`Subtype = Test`) and are not allowed anywhere else (Rule 3 of `al-code-style.md`).
+- Declare the assert codeunit as `Codeunit "Library Assert"`, with quotes and the full name:
+  `Codeunit Assert` and `Codeunit "Assert"` both fail to compile with AL0185.
 
 ### Examples
 
+Good example: a well-structured unit test with standard library codeunits.
+
 ```al
-// Good example - Well-structured unit test with standard library codeunits
 codeunit 50200 "Customer Management Tests"
 {
     Subtype = Test;
 
     var
-        // "Library Assert" with quotes and the full name. `Codeunit Assert` and
-        // `Codeunit "Assert"` both fail to compile with AL0185.
         Assert: Codeunit "Library Assert";
         LibrarySales: Codeunit "Library - Sales";
         LibraryInventory: Codeunit "Library - Inventory";
@@ -126,14 +131,15 @@ codeunit 50200 "Customer Management Tests"
         CustomerManagement: Codeunit "Customer Management";
         CustomerNo: Code[20];
     begin
-        // Given - Valid customer data using library
+        // [SCENARIO] A valid customer is created
+        // [GIVEN] Valid customer data from the library
         LibrarySales.CreateCustomer(Customer);
         Customer."Credit Limit (LCY)" := LibraryRandom.RandDec(10000, 2);
 
-        // When - Creating customer
+        // [WHEN] The customer is created
         CustomerNo := CustomerManagement.CreateCustomer(Customer);
 
-        // Then - Customer is created successfully
+        // [THEN] The customer exists
         Assert.IsTrue(Customer.Get(CustomerNo), 'Customer should be created');
         Assert.AreEqual(Customer.Name, Customer.Name, 'Customer name should match');
     end;
@@ -146,15 +152,16 @@ codeunit 50200 "Customer Management Tests"
         Item: Record Item;
         PostedInvoiceNo: Code[20];
     begin
-        // Given - Sales order with library-created data
+        // [SCENARIO] Posting a sales order creates the invoice
+        // [GIVEN] A sales order with library-created data
         LibraryInventory.CreateItem(Item);
         LibrarySales.CreateSalesHeader(SalesHeader, SalesHeader."Document Type"::Order, '');
         LibrarySales.CreateSalesLine(SalesLine, SalesHeader, SalesLine.Type::Item, Item."No.", LibraryRandom.RandInt(10));
 
-        // When - Posting sales order
+        // [WHEN] The sales order is posted
         PostedInvoiceNo := LibrarySales.PostSalesDocument(SalesHeader, true, true);
 
-        // Then - Posted invoice exists
+        // [THEN] The posted invoice exists
         Assert.AreNotEqual('', PostedInvoiceNo, 'Posted invoice should be created');
     end;
 }
