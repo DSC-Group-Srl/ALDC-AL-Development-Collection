@@ -23,9 +23,20 @@ This skill should be loaded when:
 
 ### Pattern 1: Given/When/Then Test Structure
 
-The `// [FEATURE]`, `// [SCENARIO]`, `// [GIVEN]`, `// [WHEN]`, `// [THEN]` lines are the only
-comments a test may hold (DSC no-comments rule, guard-enforced). Any other note goes into a
-helper's name or its `///` doc comment.
+The test step lines are the only comments a test codeunit (`Subtype = Test`) may hold (DSC
+no-comments rule, guard-enforced). Format: one `//` line per step, the tag in square brackets,
+then a short text:
+
+- `// [FEATURE] [Sales] [Discount]` — optional, once per codeunit or test;
+- `// [SCENARIO] Volume discount applies` — one per test (`// [SCENARIO 123456] ...` with a
+  work item number is fine too);
+- `// [GIVEN] ...`, `// [WHEN] ...`, `// [THEN] ...` — one line per step, repeat the tag for a
+  second step.
+
+No continuation lines, no `/* */`, no other prose: any other note goes into a helper's name or its
+`///` doc comment. These lines are allowed only in test codeunits; in any other object they are
+ordinary forbidden comments. The guard, `/al-comment-cleanup`, dredd Check J and the review
+subagent all apply this same exception.
 
 Every test follows GWT with explicit comments and a descriptive name:
 

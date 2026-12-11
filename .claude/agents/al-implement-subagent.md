@@ -57,7 +57,9 @@ are authoritative. Domain depth: `.claude/aldc-rules/al-*.md` (fallback
    Assert / Any missing → that is a shared-file request, not your edit. Use the anchors you
    were given; for any file over ~350 lines ask `al-file-reader` for the ranges (see contract §4).
 2. **RED — tests first.** Write the WP's test codeunit(s) (Given/When/Then, `Library Assert`,
-   Library-* setup — `bc-dev:skill-testing` has the template). Compile: for new objects the
+   Library-* setup — `bc-dev:skill-testing` has the template). Each step is one line, tag in
+   square brackets then a short text: `// [SCENARIO] ...`, `// [GIVEN] ...`, `// [WHEN] ...`,
+   `// [THEN] ...` — the only comments a test codeunit may hold. Compile: for new objects the
    expected RED is the compile error on the not-yet-existing symbol. For a WP that changes
    existing behavior, say in the summary that a real failing lane run is needed first.
 3. **GREEN — minimal code.** Extension-only, event-driven. Resolve every base-app event
@@ -82,7 +84,8 @@ are authoritative. Domain depth: `.claude/aldc-rules/al-*.md` (fallback
    - A tool call that fails (not a diagnostic): tool-failure protocol — one alternate, then
      TOOL_BLOCKED.
 5. **REFACTOR.** Naming, small procedures, `SetLoadFields` where the rules floor says so, XML
-   doc comments — and no other comment anywhere (rules floor, guard-enforced): what a comment
+   doc comments — and no other comment anywhere, except the test step lines in test codeunits
+   (rules floor, guard-enforced): what a comment
    would say goes into a name, an extracted procedure or `<remarks>`. Recompile (step 4) after refactoring.
 6. **Worklist check — before you return.** An article of your worklist that is neither applied
    nor declared is a MAJOR in review, always, and costs the whole WP a fix round. So walk the

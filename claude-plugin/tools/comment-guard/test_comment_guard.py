@@ -35,6 +35,27 @@ class Offenders(unittest.TestCase):
         self.assertEqual(bodies("codeunit 50100 X\n{\n" + body + "}\n", "al"),
                          ["// [GIVEN] A released order", "// because it is faster"])
 
+    def test_al_test_marker_format(self):
+        test = (
+            "codeunit 50100 X\n{\n    Subtype = Test;\n"
+            "    // [FEATURE] [Sales] [Discount]\n"
+            "    // [SCENARIO 123456] Volume discount applies\n"
+            "    // [WHEN] Discount is calculated\n"
+            "    // [THEN] Discount is 15\n"
+            "    // [GIVEN]\n"
+            "    // [GIVEN A sales line\n"
+            "    // Given a sales line\n"
+            "    // [given] a sales line\n"
+            "    /* [GIVEN] A sales line */\n"
+            "}\n")
+        self.assertEqual(bodies(test, "al"), [
+            "// [GIVEN]", "// [GIVEN A sales line", "// Given a sales line",
+            "// [given] a sales line", "/* [GIVEN] A sales line */"])
+
+    def test_al_test_runner_is_not_a_test_codeunit(self):
+        runner = "codeunit 50100 X\n{\n    Subtype = TestRunner;\n    // [GIVEN] A line\n}\n"
+        self.assertEqual(bodies(runner, "al"), ["// [GIVEN] A line"])
+
     def test_al_comment_beside_commit_allowed(self):
         text = (
             "    // the job queue must see the claim before the run starts\n"
@@ -127,6 +148,50 @@ class Hook(unittest.TestCase):
                 handle.write("procedure A()\nbegin\n    // legacy\n    X := 1;\nend;\n")
             out = self.run_hook({"tool_name": "Edit", "tool_input": {
                 "file_path": path, "old_string": "X := 1;", "new_string": "X := 2;"}})
+            self.assertEqual(out, "")
+
+    TEST_CODEUNIT = ("codeunit 50100 \"Discount Tests\"\n{\n    Subtype = Test;\n\n"
+                     "    [Test]\n    procedure VolumeDiscount()\n    begin\n"
+                     "        Initialize();\n    end;\n}\n")
+
+    def edit_test_codeunit(self, new_string, codeunit=TEST_CODEUNIT):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "DiscountTests.Codeunit.al")
+            with open(path, "w") as handle:
+                handle.write(codeunit)
+            return self.run_hook({"tool_name": "Edit", "tool_input": {
+                "file_path": path, "old_string": "        Initialize();",
+                "new_string": new_string}})
+
+    def test_gwt_lines_in_test_codeunit_allowed(self):
+        out = self.edit_test_codeunit(
+            "        // [SCENARIO] Volume discount applies\n        Initialize();\n"
+            "        // [GIVEN] A sales line with quantity 100\n"
+            "        // [WHEN] Discount is calculated\n"
+            "        // [THEN] Discount is 15 percent")
+        self.assertEqual(out, "")
+
+    def test_prose_in_test_codeunit_denied(self):
+        out = self.edit_test_codeunit(
+            "        // [GIVEN] A sales line\n        // setup is shared, so init once\n"
+            "        Initialize();")
+        self.assertIn('"deny"', out)
+        self.assertIn("setup is shared", out)
+        self.assertNotIn("A sales line", out)
+
+    def test_gwt_lines_in_non_test_codeunit_denied(self):
+        out = self.edit_test_codeunit(
+            "        // [GIVEN] A sales line\n        Initialize();",
+            codeunit=self.TEST_CODEUNIT.replace("    Subtype = Test;\n", ""))
+        self.assertIn('"deny"', out)
+        self.assertIn("[GIVEN] A sales line", out)
+
+    def test_write_new_test_codeunit_with_gwt_allowed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = self.run_hook({"tool_name": "Write", "tool_input": {
+                "file_path": os.path.join(folder, "T.Codeunit.al"),
+                "content": self.TEST_CODEUNIT.replace(
+                    "        Initialize();", "        // [GIVEN] A line\n        Initialize();")}})
             self.assertEqual(out, "")
 
     def test_write_doc_comment_allowed(self):

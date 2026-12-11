@@ -87,8 +87,12 @@ Code carries **no comments** except documentation comments. A guard
 **Allowed**
 - `///` XML documentation comments on objects, procedures (global and local, event publishers
   included), fields, enums and enum values.
-- In test codeunits only: `// [FEATURE]`, `// [SCENARIO]`, `// [GIVEN]`, `// [WHEN]`, `// [THEN]`
-  lines (Microsoft's test convention). Nothing else in a test is a comment either.
+- In test codeunits only (`Subtype = Test`): the test step lines of Microsoft's test convention.
+  One `//` line per step, the tag in square brackets, then a short text: `// [FEATURE] [Sales]`,
+  `// [SCENARIO] Volume discount applies` (or `// [SCENARIO 123456] ...`), `// [GIVEN] ...`,
+  `// [WHEN] ...`, `// [THEN] ...`. No continuation lines and no other prose in a test; outside
+  test codeunits these lines are ordinary forbidden comments. The guard, `/al-comment-cleanup`,
+  dredd Check J and the review all apply this same exception.
 - Beside a `Commit()` call: one `//` comment beside every `Commit()` call, on the same line or the line just above, saying why the commit is needed there (the analyzer warns on a Commit() without one, so it is required). The only place a `//` comment is required.
 
 **Forbidden**
