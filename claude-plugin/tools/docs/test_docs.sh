@@ -2,7 +2,9 @@
 # Self-test for tools/docs (check_customer_guide.py, check_guide_parity.py). Temp folders only; exits non-zero on any failure.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PY="$(command -v python3 || command -v python)"
+. "$HERE/../python/find-python.sh"
+PY="$(aldc_python)"
+[ -n "$PY" ] || { echo "FAIL no working python (python3, python or py)"; exit 1; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 FAIL=0
 ok()  { echo "ok   $1"; }
