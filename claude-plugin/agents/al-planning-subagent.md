@@ -54,7 +54,9 @@ implemented without:
 - what DSC already knows about the area: `kb_search` the feature, objects and customer, then
   `kb_neighbors` on strong hits. Report each hit in the findings with its note name, type,
   `confidence` (`low` = to verify) and `crossCustomer`. You never write to the KB
-  (`kb_write`, `kb_link`): the Conductor does;
+  (`kb_write`, `kb_link`): a fact or decision worth a note (a constraint found, an option ruled
+  out with the evidence) goes in a `### KB` section at the end of your findings, in the shape
+  of `bc-dev:skill-code-reader` § *Who writes*; the Conductor writes it;
 - events to subscribe to or publish — confirm existence with **one targeted**
   `al_symbolsearch` / `al_symbolrelations` per event, never by name-variant guessing;
   unresolved → an uncertainty, not a guess;
@@ -106,4 +108,5 @@ finding assigned to the WP(s) whose domains it matches.
 
 Use `docs/templates/planning-findings-template.md` verbatim (drop sections that do not
 apply). The `## Knowledge Worklist` section is always present, grouped `### WP-1`, `### WP-2`,
-… The Conductor passes each block to that WP's implementer unchanged.
+… The Conductor passes each block to that WP's implementer unchanged. End with `### KB`
+(`- none` when nothing is worth a note).

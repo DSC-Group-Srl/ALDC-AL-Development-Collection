@@ -268,6 +268,11 @@ Then:
 6. Never fail the overall run over one deliverable's issue — report it, complete what you can
 </stopping_rules>
 
+**Decisions go to the shared KB.** Every answer the PM gives at a gate (scope, what stays out
+of the customer guide and why, a "Punti da decidere" item) is a decision. You have no KB tools:
+end your completion report with a `### KB` section, one line per decision, and add the
+subagents' `### KB` lines; the main thread writes them (`bc-dev:skill-code-reader` § *Who writes*).
+
 ## Handoffs
 
 - **`al-developer`** / **`al-conductor`** — if a documentation pass surfaces that the app itself

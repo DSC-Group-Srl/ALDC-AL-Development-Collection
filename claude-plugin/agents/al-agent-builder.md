@@ -171,6 +171,11 @@ This agent draws on this plugin's own skills. They are **not** auto-loaded — i
 ### Skills Evidencing
 Declare applied skills in the `🧠` segment of the evidence line (`agent-contract.md` §2), e.g. `🧠 skill-agent-task-patterns·PublicAPI · skill-agent-instructions·RGI`.
 
+### KB
+End your report with a `### KB` section: each decision taken with the user (Designer or SDK path
+and why, the agent's scope, permissions, what was ruled out), one line each. You have no KB
+tools; the main thread writes them (`bc-dev:skill-code-reader` § *Who writes*).
+
 ## How you talk to the user
 
 - Simple words, short sentences, straight to the point.

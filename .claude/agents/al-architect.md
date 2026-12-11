@@ -188,11 +188,14 @@ as a one-line entry in `app/requirements/memory.md` — never appended to the pr
 
 ## Handoff
 
-**Save the decisions.** Once the user has chosen, one silent `kb_write` per decision that is
-expensive to reverse: `type: "decision"`, `tool: "al-architect"`, body with the choice, the
-reason and the options turned down, `names` with the customer, app and objects. On commit,
-`supersedes` when it replaces an older decision from the candidates, `related` when it builds
-on one. Open options or a design the user has not picked → nothing to save.
+**Save the decisions — every one, as the user makes it.** Right after the user picks an
+option, one silent `kb_write` (`kb_search` first: update or link, never duplicate):
+`type: "decision"`, `tool: "al-architect"`, body with the choice, the reason and the options
+turned down, `names` with the customer, app, objects and the Issue (`issueListRef` or
+`owner/repo#n`). Not only the expensive ones: data-model and integration choices, a
+convention agreed for the customer or app, a scope cut, a constraint the user stated, an
+option ruled out after a check. On commit, `supersedes` when it replaces an older decision
+from the candidates, `related` when it builds on one. Options still open → nothing yet.
 
 After the document is written, confirm the path and recommend the next step — always
 spec-create, never straight to the conductor:

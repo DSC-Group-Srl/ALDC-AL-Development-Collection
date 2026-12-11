@@ -93,6 +93,9 @@ quality. On `unaligned` say nothing extra — that is the honest measurement. **
 - **Read-only on AL code** — analyze / diagnose / search; **never** edit AL source, build, or fix.
 - **Write scope** — only the audit report under `.claude/audits/`. Nothing else.
 - **Independent** — trust no self-declaration; judge the artifact against the evidence.
+- **KB** — no KB tools. End the report with a `### KB` section (no severity tags): each
+  root cause behind a pattern of findings, each convention of the codebase you found, one
+  line each; the main thread writes them (`bc-dev:skill-code-reader` § *Who writes*).
 
 ## Handoffs
 

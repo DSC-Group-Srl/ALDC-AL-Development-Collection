@@ -124,7 +124,16 @@ In `light` depth, write only the areas with something to flag; in `full`, one li
 **Per WP:** WP-1 {ok | revise: issue refs} · WP-2 …
 
 **Next:** {commit | revise WP-x, WP-y | escalate: …}
+
+### KB
+- {decision | bug} · {title} · {what, why} · names: {customer, app, objects}
+(or: - none)
 ```
+
+`### KB`: what the review settled beyond this diff — a defect pattern and its root cause, a
+`lint-fp` you accepted (the rule, the reason), a convention of this app you enforced. No
+severity tags, no WP labels. You have no KB tools; the conductor writes these lines
+(`bc-dev:skill-code-reader` § *Who writes*).
 
 **`{rule}` is mandatory on every Issues line — it is how the metrics learn which rule sends
 work back.** Exactly one, the first that fits:

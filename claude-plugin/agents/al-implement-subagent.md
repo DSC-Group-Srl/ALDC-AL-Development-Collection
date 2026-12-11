@@ -149,7 +149,16 @@ diagnostics on those files, return the same summary with `WP-shared`.
   (fix rounds only — what was really wrong: the production code, the test itself, a spec that
   was ambiguous or silent, a symbol/event that did not exist as assumed, the environment, a
   flaky test, a style/analyzer finding, other)
+
+### KB
+- {decision | bug} · {title} · {what was chosen or found, why, alternatives turned down} · names: {customer, app, objects}
+(or: - none)
 ```
+
+`### KB`: every choice you made that the WP spec did not dictate, a workaround and why, an
+approach that did not work, a root cause found in a fix round — one line each, in words (no
+WP or wave labels). You have no KB tools; the conductor writes these lines
+(`bc-dev:skill-code-reader` § *Who writes*).
 
 Replace `{wave}` with the wave number the conductor gave you (the `Phase N` token is how the
 metrics tie your record to the run).

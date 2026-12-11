@@ -136,14 +136,19 @@ lane. Read it once per session before writing AL; do not improvise its marker sh
    with its reason and the feedback issue, or "al-lint did not run — gate failed"), test results from the lane, then the evidence line and
    `### Knowledge Deviations` exactly as contract §2 specifies. Declare loaded skills in the
    `🧠` segment — once, not in a separate blockquote.
-9. **KB.** Silent, one `kb_write` per durable fact (`tool: "al-developer"`; rules in
-   `skill-code-reader` § Shared knowledge base):
+9. **KB — every decision is tracked.** Silent, one `kb_write` per fact, `kb_search` first to
+   update or link rather than duplicate (`tool: "al-developer"`; rules in `skill-code-reader`
+   § Shared knowledge base). Write **when it happens**: right after the user confirms a choice
+   (the choice, why, the alternatives turned down), and a last sweep at the end of the task:
    - **Bug fix** → `type: "bug"` with the root cause and the fix, `fixedIn` (version) and
      `source` (PR or commit). Plan first: when it proposes to append to the triage note, keep
      that; else link the bug note with `fixedBy` / `causedBy` / `sameProblemAs` as it fits.
-   - **LOW change with a non-obvious decision** (why this approach, not the obvious one) →
-     `type: "decision"` with the reason.
-   - Nothing durable (a typo, a rename, a plain follow-the-spec change) → no write.
+   - **Decision** → `type: "decision"`: any approach chosen over another, a convention agreed
+     for the customer or app, a scope cut, a workaround and why, an approach tried that did not
+     work, each `lint-fp` (the rule, the reason).
+   - `names`: customer, app, objects, the Issue (`issueListRef`) or `owner/repo#n`.
+   - A report from a subagent you called with a `### KB` section → write its lines too.
+   - Only a typo, a rename or a plain follow-the-spec change with no choice in it → no write.
 10. **Close.** Before you end, `git status --porcelain -- "*.al"` in the repo. Uncommitted AL
     files → list them and ask the user once: commit (on the current branch), open a PR, or
     discard. Follow the Git rule below: no new branch without asking, push and PR only on this
