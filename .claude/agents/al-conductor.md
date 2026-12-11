@@ -49,7 +49,15 @@ color: purple
 Between 2 and 3 you run autonomously: waves, merges, reviews, lane runs, fix loops and commits
 need no approval. **Stop and ask** only on: FAILED review, an architecture conflict, a merge
 conflict, the same WP failing its 2nd fix round, 2× TOOL_BLOCKED on one operation, a subagent
-stalling twice, lane lock timeout, or an unplanned finding that blocks acceptance criteria.
+stalling twice, lane lock timeout, an unplanned finding that blocks acceptance criteria, or
+al-lint not running (exit 1/2): a failed gate the user acknowledges, never a silent skip.
+
+**Quality gates — a WP or a wave is not complete while any is open:** build errors or new
+warnings on changed lines; review NEEDS_REVISION; failing lane tests; **al-lint findings on its
+changed lines** (`stable` and `experimental`, tier A and B; `info` is advisory). The only
+exception is a `lint-fp:<slug>` the implementer reported with a reason the review accepted:
+file each one with `bc-dev:skill-plugin-feedback` so the rule gets fixed, and list it on the
+card. Open findings go to the fix loop like any NEEDS_REVISION.
 
 **Proportionality first.** If the request is LOW (independent changes, cause known, no open
 design decision), say so in one line and offer `al-developer` instead; proceed only if the user
@@ -200,7 +208,8 @@ chain several in one Bash call (`$EMIT … ; $EMIT …`):
    shared file) → send it back once to revert that path; `git -C <wt> checkout -- "*.g.xlf"`;
    then commit in the worktree:
    `git -C <wt> add -A && git -C <wt> commit -m "feat({req}): WP-<n> <title>"`.
-   A summary with Blockers → Unplanned-finding triage (§4) before merging that WP.
+   A summary with Blockers → Unplanned-finding triage (§4) before merging that WP;
+   `al-lint did not run` → re-run it once yourself on the worktree, still failing → stop and ask.
 4. **Merge + shared files.** In the main checkout on `{branch}`:
    `git merge --no-ff --no-edit aldc/{req}/wp<n>` for each WP. **Any conflict → `git merge
    --abort`, stop, report** (disjoint ownership should make this impossible; never auto-resolve).

@@ -127,7 +127,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/tools/al-lint/al-lint.sh" --list-rules --format json
 bash "${CLAUDE_PLUGIN_ROOT}/tools/al-lint/al-lint.sh" --version
 ```
 
-`al-developer` runs it on its changed lines after compiling, `al-review-subagent` on the wave diff before its BCQuality consultation, `dredd` on its scope as a pre-pass. Findings are advisory: exit 0 with or without findings, 1 when it could not run, 2 on wrong arguments — an agent that gets 1 or 2 says so and goes on.
+`al-developer` and `al-implement-subagent` run it on their changed lines after compiling, `al-review-subagent` on the wave diff before its BCQuality consultation, `dredd` on its scope as a pre-pass. Findings on changed lines are **blocking** (every rule, `stable` and `experimental`; `info` severity stays advisory): the work is not done, and a wave not complete, until they are fixed. The only exception is a confirmed false positive, reported as `lint-fp:<slug>` with its reason and filed as plugin feedback so the rule gets fixed; the review sends any other unfixed finding back (NEEDS_REVISION). The tool itself still exits 0 with or without findings, 1 when it could not run, 2 on wrong arguments: an agent that gets 1 or 2 says so plainly and treats it as a failed gate the user must acknowledge.
 
 ## Quality metrics (automatic)
 

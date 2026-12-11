@@ -19,6 +19,7 @@ GitHub issue on the marketplace repo so the complaint is not lost with the conve
 | "why do I have to confirm every wave", "TDD is too slow here", "stop reading files in chunks" | design complaint | `enhancement` |
 | insists on skipping tests, modifying a base object, publishing directly, turning off the read-guard, skipping the plan | working against the design | `enhancement` |
 | "how is this supposed to work?" after a confusing result | unclear behavior / docs | `question` |
+| an agent reports an al-lint finding as `lint-fp:<slug>` (confirmed false positive) | rule bug | `bug` — title `al-lint false positive: <article id>`, the reason and a minimal AL snippet that triggers it |
 
 Not this skill: a bug in the customer's AL app (→ `al-triage`), a Business Central platform
 bug, or a one-off typo the agent can just fix.
