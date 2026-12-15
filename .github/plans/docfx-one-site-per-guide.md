@@ -198,8 +198,18 @@ The process in `skill-guides-common` does not change. Only the build changes.
 
 ### Templates (`DSC-Group-Srl/al-pte`, `DSC-Group-Srl/al-appsource`)
 
-New repos get the new layout from the template; existing repos get it from the GITCloner function (§8). Template
-Sync does not carry `guides/` or these workflows to existing repos.
+New repos get the new layout from the template; existing repos get it from the GITCloner function (§8).
+
+Template Sync (`DSC-Group-Srl/actions-template-sync`, merge `-X theirs` with no merge base) **does** carry every
+template file to existing repos unless the repo's own `.templatesyncignore` lists it. So:
+
+- the templates' `.templatesyncignore` lists the per-app guide files (`guides-status.json`, each guide's
+  `docfx.json`, `locales.json` and `it-IT`, `guides/theme/public/app.css`);
+- the GITCloner migration adds the same lines to each migrated repo's `.templatesyncignore`, in the same commit,
+  **before** the template changes are merged; otherwise the next sync PR replaces real guides with placeholders;
+- the theme and both workflows reach every repo through the sync, which also refreshes the theme later.
+- The workflow runs aldoc as `al doc build` (the `Microsoft.Dynamics.BusinessCentral.Development.Tools` tool's
+  command); the skills call `aldoc.exe` from the same package. Same tool, same output.
 
 Both templates today scaffold the old layout: `guides/functional/{it-IT,en-US}/.gitkeep` (al-appsource also
 `guides/developer/en-US/.gitkeep`), with `README.md` and `CLAUDE.md` that describe one site per language and no
