@@ -98,7 +98,7 @@ language) and the generated `reference/`. `_site/` and `reference/` are never ed
       "_lang": { "it-IT/**": "it", "en-US/**": "en" },
       "_appTitle": { "it-IT/**": "[App] — [titolo]", "en-US/**": "[App] — [title]" }
     },
-    "template": ["default", "modern", "theme"],
+    "template": ["default", "modern", "../theme"],
     "markdownEngineName": "markdig",
     "disableGitFeatures": true
   }
@@ -365,5 +365,8 @@ the runner has it.
   pick it up when it ships.
 - The theme's own UI strings ("In this article", "Filter by title") are English in both languages. A per-group
   `token.json` is not supported. Accept, or translate them at runtime from `dsc-nav.js`. Proposed: accept.
+- AppSource `help` / `contextSensitiveHelpUrl` depth: `.../docs/<Folder>/customer/it-IT/` has four path levels; if
+  AppSourceCop rejects it, use `https://dsc-group.net/docs/<Folder>/`, which redirects there. To confirm on the
+  first app that adopts it.
 - **DynaARX's internal guide is public today** at `/docs/DynaARX/functional/{it-IT,en-US}/` (checked
   2026-12-15: 200). Decided: the user removes it by hand later. The workflow never touches `functional/`.

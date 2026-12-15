@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Leak check for the customer guide (guides/customer/<lang>/*.md).
 
+Only the pages of the language folders are read: the guide root (docfx.json, locales.json,
+index.html), _site and the theme are not pages.
+
 The customer guide is public: customers and AppSource prospects read it. It is derived from
 the internal guide, so internal content can slip in. This script fails when it finds any.
 
@@ -15,6 +18,8 @@ import json
 import re
 import sys
 from pathlib import Path
+
+NOT_PAGES = {"theme", "template", "reference", "public", "images", "obj"}
 
 PHRASES = [
     ("secret-like-value", "error", r"(?<![0-9a-z-])(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{20,}(?:-[a-z]{2}[0-9]{1,3})?(?![0-9a-z])"),
@@ -89,7 +94,7 @@ def check(guide_dir, app_json=None, release=False):
     number = re.compile(r"(?<![\w.,/-])\d{5,10}(?![\w/-])")
     findings, pages = [], 0
     for page in sorted(guide_dir.glob("*/*.md")):
-        if page.parent.name.startswith(("_", ".")):
+        if page.parent.name.startswith(("_", ".")) or page.parent.name in NOT_PAGES:
             continue
         pages += 1
         rel = page.relative_to(guide_dir).as_posix()
