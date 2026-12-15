@@ -43,7 +43,7 @@ guide and what may go in it:
 |---|---|---|---|
 | Internal | `guides/functional/` | DSC consultants | 1 |
 | Customer | `guides/customer/` | customers, AppSource prospects | 2 |
-| Developer | `guides/developer/en-US/` | partners (Global) · maintainers (PTE) | 4 |
+| Developer | `guides/developer/` | partners (Global) · maintainers (PTE) | 4 |
 
 The customer guide is **derived from the internal guide**, so Step 1 always comes before
 Step 2. Never write a customer page from the code.
@@ -156,7 +156,10 @@ prints `0 differences`.
 ## Step 4 — Developer site (Docs WP final pass, and Bootstrap)
 
 Articles are written in `guides/developer/it-IT/` (`language: it-IT`) and translated into
-`guides/developer/en-US/` only in the English pass, which also builds the reference.
+`guides/developer/en-US/` only in the English pass. One site, one root `docfx.json`: the English
+pass adds the `en-US` group and the English entry in `locales.json`. For a Global app aldoc
+builds the reference into each language folder the pass writes (`it-IT/` in the Italian pass,
+both in the English pass).
 
 **Global** → `Skill(skill: "bc-dev:skill-aldoc")`, the **partner guide**: the articles for
 what the plan touched (a new or changed event → `events.md`; a new public procedure →

@@ -16,7 +16,7 @@ description: >
 # Customer guide — docfx (bilingual)
 
 > Load `bc-dev:skill-guides-common` first: the three guides and their readers, the layout,
-> the docfx base (`docfx-base.json`, `main.css`) and the diagram rules live there.
+> the docfx base (`docfx-base.json`), the theme (`guides/theme/`) and the diagram rules live there.
 > Leak check: `${CLAUDE_PLUGIN_ROOT}/tools/docs/check_customer_guide.py`
 
 ---
@@ -36,18 +36,23 @@ the app does, never how it is built, and never promises what the app does not do
 against the code; this guide selects from it and rewrites it shorter. If the internal guide
 does not exist or does not cover a feature, stop: `bc-dev:skill-functional-docfx` runs first.
 
+One docfx site with both languages, built from one `docfx.json`:
+
 ```
-guides/customer/
-├── capture.json        ← same environment as guides/functional/capture.json
-├── .guidecheck.json    ← optional: exceptions for the leak check
-├── it-IT/              ← Italian site (master)
-│   ├── docfx.json
-│   ├── toc.yml
-│   ├── index.md
-│   ├── images/         ← reviewed screenshots, written only by the capture
-│   ├── public/         ← main.css, icon
-│   └── *.md
-└── en-US/              ← same pages, same sections
+guides/
+├── theme/              ← the shared theme (skill-guides-common), never edited by hand
+└── customer/
+    ├── docfx.json      ← one build, one content group per language
+    ├── locales.json    ← the languages the selector offers
+    ├── index.html      ← redirects to ./it-IT/
+    ├── capture.json    ← same environment as guides/functional/capture.json
+    ├── .guidecheck.json ← optional: exceptions for the leak check
+    ├── it-IT/          ← Italian (master)
+    │   ├── toc.yml
+    │   ├── index.md
+    │   ├── images/     ← reviewed screenshots, written only by the capture
+    │   └── *.md
+    └── en-US/          ← same pages, same sections; only after the PM validated the Italian
 ```
 
 ---
@@ -140,7 +145,8 @@ while drafting.
 translate each validated page into `en-US/`, same file names, same sections. Take every UI
 name from `guides/functional/en-US/` when it exists, otherwise from the AL `Caption`; never
 free-translate a caption. Nothing left out of the Italian guide may reappear. Then run the
-leak check and `python "${CLAUDE_PLUGIN_ROOT}/tools/docs/check_guide_parity.py" guides/customer`.
+leak check and `python "${CLAUDE_PLUGIN_ROOT}/tools/docs/check_guide_parity.py" guides/customer`,
+and add English to the build (Phase 5).
 
 ### Writing standard
 
@@ -258,9 +264,24 @@ At most one, on `index.md`, following `skill-guides-common/references/diagrams.m
 
 ## Phase 5 — docfx.json, icon and CSS
 
-As `bc-dev:skill-guides-common` § *docfx: one base for every site*, into
-`guides/customer/<lang>/`. `_appTitle`: `[App Name] — Guida utente` / `[App Name] — User guide`.
-Use the same palette as the internal guide.
+As `bc-dev:skill-guides-common` § *docfx: one base for every site*.
+
+**Italian pass, first time (scaffold):**
+
+- `guides/theme/` is shared with the internal guide. If it is missing, copy
+  `references/theme/` of `skill-guides-common` to `guides/theme/` and the app icon to
+  `guides/theme/public/`. Never edit the theme; the app's colours are in `app.css`, the same
+  for every guide of the repo;
+- copy `references/docfx-base.json` to `guides/customer/docfx.json` and set `_appName`,
+  `_appLogoPath`, `_appFavIconPath` and `_appTitle` for both languages
+  (`[App Name] — Guida utente` / `[App Name] — User guide`). It builds Italian only;
+- copy `references/locales.json` to `guides/customer/locales.json` and keep only the
+  `Italiano` entry;
+- copy `references/index.html` to `guides/customer/index.html`.
+
+**English pass (step 4):** add the en-US content entry, the en-US `images/**` resource entry
+and `"en-US": { "dest": "en-US" }` under `groups` in `guides/customer/docfx.json`, and the
+`English` entry to `locales.json`.
 
 ---
 
@@ -321,25 +342,50 @@ The guide is not done until the check prints `0 errors`.
 
 ## Phase 8 — Build and preview
 
+docfx 2.82 or later (needs .NET 10). One build for both languages:
+
 ```powershell
-docfx build "C:\<repo>\guides\customer\it-IT\docfx.json"
-docfx serve "C:\<repo>\guides\customer\it-IT\_site" -p 8083
-docfx build "C:\<repo>\guides\customer\en-US\docfx.json"
-docfx serve "C:\<repo>\guides\customer\en-US\_site" -p 8084
+docfx build "C:\<repo>\guides\customer\docfx.json"
+docfx serve "C:\<repo>\guides\customer\_site" -p 8083
 ```
+
+`http://localhost:8083/` redirects to `it-IT/`; the selector in the header switches language.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| No language selector, or English missing from it | docfx older than 2.82, or en-US not in `groups` / `locales.json` | `docfx --version`; check `docfx.json` and `locales.json` against the guide's state |
+| `InvalidFileLink` on a link to `../en-US/…` or `../it-IT/…` | A link from one language folder to the other | Remove it: the selector switches language |
+| CSS or logo missing | `guides/theme/` missing, icon not in `guides/theme/public/`, or `../theme` not in `template` | Copy the theme from `skill-guides-common`; check `docfx.json` matches the shared base |
 
 ---
 
 ## Publishing and AppSource
 
-Where the site is hosted is the user's decision; this skill does not publish. Once it has a
-public URL, that URL is the app's help:
+This skill does not publish. For an AppSource app the AL-Go workflow `PublishGuides.yaml`
+builds the guide and uploads it on every release, once `guides/guides-status.json` says
+`customer.state = final` (`bc-dev:skill-guides-common` § *What is published*). The site is then
+at:
 
-- `app.json` `help` → the customer guide's home, **two path levels at most** after the domain
-  (AppSourceCop AS0051/AS0052 family; a placeholder URL is rejected);
-- `app.json` `contextSensitiveHelpUrl` → the same site's base URL.
+```
+https://dsc-group.net/docs/<Folder>/customer/<lang>/
+```
 
-Tell the user when those two values are still empty. Do not edit `app.json` yourself.
+- `<Folder>` is `name` from `app/app.json` with every character that is not a letter, a digit
+  or `-` removed. `guides/publish.json` `{ "folder": "..." }` overrides it (only for apps already
+  published under another name). The server is case-sensitive.
+- `https://dsc-group.net/docs/<Folder>/` redirects to `customer/it-IT/`.
+- Everything in the guide is public once it is `final`: the leak check is the last gate.
+
+Once the guide is published it can be the app's help. Pointing `app.json` at it is a decision
+per app, made by the user:
+
+- `help` and `contextSensitiveHelpUrl` → `https://dsc-group.net/docs/<Folder>/customer/it-IT/`.
+- AppSourceCop (AS0051/AS0052 family) rejects a placeholder URL and may reject a deep path for
+  `help`. If it does, use `https://dsc-group.net/docs/<Folder>/`, which redirects to the same
+  page.
+
+Tell the user when those two values are still empty or point elsewhere. Do not edit `app.json`
+yourself.
 
 ---
 
@@ -359,7 +405,9 @@ The customer guide follows the internal guide. When an internal page changes:
 ## Self-review checklist
 
 - [ ] Every sentence comes from the internal guide; nothing was added from the code or invented
-- [ ] Every page except `index.md` has the parent link under its title; `main.js` and `dsc-nav.js` are in `public/`; `_lang` is set
+- [ ] Every page except `index.md` has the parent link under its title; `guides/theme/public/` holds `main.js` and `dsc-nav.js`; `_lang` is set per language in `fileMetadata`
+- [ ] No link from one language folder to the other
+- [ ] `guides/customer/docfx.json` groups and `locales.json` list the languages of the guide's state (it-IT only until step 4)
 - [ ] `index.md` says what the app solves in its first sentence
 - [ ] `features.md` lists only what works in this version
 - [ ] `requirements.md` carries every limit that is a requirement
@@ -367,6 +415,6 @@ The customer guide follows the internal guide. When an internal page changes:
 - [ ] Captions match the internal guide (and so the BC UI) in both languages
 - [ ] Italian pass: `en-US/` was not created or touched. English pass: the parity check prints `0 differences`
 - [ ] The leak check prints `0 errors`
-- [ ] `docfx build` gives 0 errors and 0 warnings for the language written
+- [ ] `docfx build guides/customer/docfx.json` (docfx 2.82 or later) gives 0 errors and 0 warnings
 - [ ] The report names what was left out because of a limit, and whether `help` and
   `contextSensitiveHelpUrl` in `app.json` are still empty

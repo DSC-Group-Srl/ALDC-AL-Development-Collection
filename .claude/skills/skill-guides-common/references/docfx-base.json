@@ -1,40 +1,28 @@
 {
-    "build": {
-        "content": [
-            {
-                "files": [
-                    "**/*.md",
-                    "**/toc.yml"
-                ],
-                "exclude": [
-                    "_site/**"
-                ]
-            }
-        ],
-        "resource": [
-            {
-                "files": [
-                    "images/**",
-                    "public/**"
-                ]
-            }
-        ],
-        "dest": "_site",
-        "globalMetadata": {
-            "_lang": "[it | en]",
-            "_appName": "[App Name]",
-            "_appTitle": "[App Name] — [Guide title, see skill-guides-common]",
-            "_appFooter": "&copy; DSC Group Srl",
-            "_appLogoPath": "public/[app-icon].png",
-            "_appFavIconPath": "public/[app-icon].png",
-            "_enableSearch": true,
-            "_disableNextArticle": true
-        },
-        "template": [
-            "default",
-            "modern"
-        ],
-        "markdownEngineName": "markdig",
-        "disableGitFeatures": true
-    }
+  "build": {
+    "content": [
+      { "files": ["**/*.md", "**/toc.yml"], "src": "it-IT", "dest": ".", "group": "it-IT" }
+    ],
+    "resource": [
+      { "files": ["images/**"], "src": "it-IT", "dest": ".", "group": "it-IT" },
+      { "files": ["index.html", "locales.json"] }
+    ],
+    "groups": { "it-IT": { "dest": "it-IT" } },
+    "output": "_site",
+    "globalMetadata": {
+      "_appName": "[App Name]",
+      "_appFooter": "&copy; DSC Group Srl",
+      "_appLogoPath": "public/[app-icon].png",
+      "_appFavIconPath": "public/[app-icon].png",
+      "_enableSearch": true,
+      "_disableNextArticle": true
+    },
+    "fileMetadata": {
+      "_lang": { "it-IT/**": "it", "en-US/**": "en" },
+      "_appTitle": { "it-IT/**": "[App] — [titolo della guida]", "en-US/**": "[App] — [guide title]" }
+    },
+    "template": ["default", "modern", "../theme"],
+    "markdownEngineName": "markdig",
+    "disableGitFeatures": true
+  }
 }
