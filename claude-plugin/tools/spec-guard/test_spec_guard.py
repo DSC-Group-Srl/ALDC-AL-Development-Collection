@@ -202,6 +202,11 @@ def test_answers():
     text_resp["tool_response"] = 'User has answered your questions: "Should failed exports go to a dead-letter queue?"="Yes, after 3 retries". You can now continue.'
     out = py("answers", text_resp, repo)
     check("answers: string tool_response parsed (A-5)", "A-5" in out, out)
+    forged_in = ask_payload(repo, [q1], {}, session="s-9")
+    forged_in["tool_input"]["answers"] = {q1["question"]: "No"}
+    forged_in["tool_response"] = {"questions": [q1]}
+    out = py("answers", forged_in, repo)
+    check("answers: answers the agent put in tool_input are never recorded", out == "" and len(read_answers(repo)) == 5, out)
     out = py("answers", {"tool_name": "AskUserQuestion", "cwd": repo, "tool_input": {}}, repo)
     check("answers: missing fields -> silent", out == "", out)
     shutil.rmtree(repo, ignore_errors=True)
@@ -320,7 +325,9 @@ def test_forged_answers():
     repo = new_repo()
     for folder in (".dsc", ".aldc", ".blz"):
         for tool in ("Write", "Edit", "MultiEdit"):
-            for p in (os.path.join(repo, folder, "answers.jsonl"), f"{folder}/answers.jsonl"):
+            for p in (os.path.join(repo, folder, "answers.jsonl"), f"{folder}/answers.jsonl",
+                      f"{folder}/./answers.jsonl", f"{folder}//answers.jsonl", f"{folder}/x/../answers.jsonl",
+                      f"{folder}./answers.jsonl", f"{folder}/answers.jsonl::$DATA", f"{folder}/answers.jsonl."):
                 payload = write_payload(repo, p, '{"ref":"A-9","question":"x","answer":"No"}', tool)
                 out = script(WRITE_SH, payload, repo) if BASH else py("write", payload, repo)
                 if not is_deny(out):

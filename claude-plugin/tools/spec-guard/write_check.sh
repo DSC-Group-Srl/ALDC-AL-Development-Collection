@@ -21,7 +21,7 @@ fp="$(printf '%s' "$INPUT" | grep -oE '"file_path"[[:space:]]*:[[:space:]]*"([^"
 fp="${fp//\\\\//}"
 fp="${fp,,}"
 case "/$fp" in
-  */.dsc/answers.jsonl|*/.aldc/answers.jsonl|*/.blz/answers.jsonl)
+  */.dsc*/*answers.jsonl*|*/.aldc*/*answers.jsonl*|*/.blz*/*answers.jsonl*)
     hook_event() { :; }
     . "$here/../metrics/hook_event.sh" >/dev/null 2>&1 || true
     hook_event spec-guard deny forged-answers "${#INPUT}" >/dev/null 2>&1 || true

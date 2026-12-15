@@ -101,7 +101,7 @@ PLUGINS = {
 }
 
 SPEC_SUFFIXES = (".spec.md", ".architecture.md", ".plan.md")
-ANSWERS_PATH_RE = re.compile(r"(?:^|[\\/])\.(?:dsc|aldc|blz)[\\/]+answers\.jsonl$", re.IGNORECASE)
+ANSWERS_PATH_RE = re.compile(r"(?:^|[\\/])\.(?:dsc|aldc|blz)[^\\/]*[\\/].*answers\.jsonl", re.IGNORECASE)
 
 FORBIDDEN = [
     r"phase 2", r"phase two", r"(?<![/.@=])v2(?![.,]\d|/)", r"version 2(?![.,]\d)",
@@ -713,9 +713,8 @@ def _collect(event):
     resp = resp if isinstance(resp, dict) else {}
     questions = resp.get("questions") or params.get("questions") or []
     amap = {}
-    for src in (params.get("answers"), resp.get("answers")):
-        if isinstance(src, dict):
-            amap.update({str(k): v for k, v in src.items()})
+    if isinstance(resp.get("answers"), dict):
+        amap = {str(k): v for k, v in resp["answers"].items()}
     if not amap and resp.get("_text"):
         amap = _parse_answer_string(resp["_text"])
     out = []
