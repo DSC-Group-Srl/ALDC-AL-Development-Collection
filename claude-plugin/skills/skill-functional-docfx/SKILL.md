@@ -18,7 +18,7 @@ description: >
 # Internal functional guide — docfx (bilingual)
 
 > Load `bc-dev:skill-guides-common` first: the three guides and their readers, the layout,
-> the docfx base (`docfx-base.json`, `main.css`) and the diagram rules live there.
+> the docfx base (`docfx-base.json`), the theme (`guides/theme/`) and the diagram rules live there.
 
 ---
 
@@ -35,36 +35,34 @@ It is written entirely in Markdown — no aldoc, no XML comments. All content is
 reading the AL source and mapping every user-facing workflow into the language of a functional
 consultant.
 
-Every app gets **two parallel sites**, built independently:
+The guide is **one docfx site with both languages**: one `docfx.json` at the guide root, one
+folder per language, a language selector in the header.
 
 ```
-guides/functional/
-├── capture.json    ← where screenshots are captured (Phase 7); one per repo
-├── it-IT/          ← Italian site (primary)
-│   ├── docfx.json
-│   ├── toc.yml
-│   ├── index.md
-│   ├── images/     ← reviewed screenshots, written only by the capture (Phase 7)
-│   ├── public/     ← main.css, icon
-│   └── *.md        ← one .md per workflow + standard pages
-└── en-US/          ← English site (same structure)
-    ├── docfx.json
-    ├── toc.yml
-    ├── index.md
-    ├── images/
-    ├── public/
-    └── *.md
+guides/
+├── theme/              ← the shared theme (skill-guides-common), never edited by hand
+└── functional/
+    ├── docfx.json      ← one build, one content group per language
+    ├── locales.json    ← the languages the selector offers
+    ├── index.html      ← redirects to ./it-IT/
+    ├── capture.json    ← where screenshots are captured (Phase 7); one per repo
+    ├── it-IT/          ← Italian (master)
+    │   ├── toc.yml
+    │   ├── index.md
+    │   ├── images/     ← reviewed screenshots, written only by the capture (Phase 7)
+    │   └── *.md        ← one .md per workflow + standard pages
+    └── en-US/          ← English, same structure; only after the PM validated the Italian
 ```
 
 **Italian first, alone.** The guide is drafted in Italian only and the project manager
-validates that draft (`bc-dev:skill-guides-common` § *The process*). The English site is
+validates that draft (`bc-dev:skill-guides-common` § *The process*). The English pages are
 written **only after that validation**, as a translation of the validated Italian pages: same
 pages, same sections, same level of detail. Your caller tells you which of the two you are
 doing: `language: it-IT` (write or update the Italian pages; do not create or touch `en-US/`)
 or `language: en-US` (translate; do not change the Italian pages).
 
-Each site is self-contained: its `docfx.json` is a copy of the shared base and its `public/`
-folder holds its own `main.css` and icon. It does not depend on the developer site.
+The site needs nothing outside the repo: its `docfx.json` is a copy of the shared base and the
+theme is `guides/theme/`. It does not depend on the developer site.
 
 ---
 
@@ -202,7 +200,7 @@ Workflow page filenames use lowercase kebab-case, language-neutral (same filenam
 
 ## Phase 3 — Write all Markdown content
 
-Write the Italian site. The English site is a separate, later pass (see *English pass* below),
+Write the Italian pages. The English pages are a separate, later pass (see *English pass* below),
 never part of the same one.
 
 ### Writing standard
@@ -473,24 +471,31 @@ arrows, translate their labels. Copy each capture marker with its keys; `pins`, 
 `focus` take the English captions. Then run
 `python "${CLAUDE_PLUGIN_ROOT}/tools/docs/check_guide_parity.py" guides/functional` and fix
 every mismatch. Do not improve or correct content while translating: a mistake you find in
-the Italian page goes in your report.
+the Italian page goes in your report. Then add English to the build (Phase 4).
 
 ---
 
 ## Phase 4 — docfx.json, icon and CSS
 
-Follow `bc-dev:skill-guides-common` § *docfx: one base for every site*, for the language you
-are writing:
+Follow `bc-dev:skill-guides-common` § *docfx: one base for every site*.
 
-- copy its `references/docfx-base.json` to `guides/functional/<lang>/docfx.json` and set
-  `_appName`, `_appTitle` (`[App Name] — Guida interna` / `[App Name] — Internal guide`),
-  `_appLogoPath` and `_appFavIconPath`;
-- set `_lang` (`it` or `en`);
-- copy its `references/main.css`, `references/main.js` and `references/dsc-nav.js` to
-  `guides/functional/<lang>/public/` and adapt the colour variables of `main.css` to the app's
-  palette;
-- copy the app icon to `guides/functional/<lang>/public/`. If the icon is not in
-  `app/Source/Media/` or at the `logo` path of `app.json`, **ask the user**.
+**Italian pass, first time (scaffold):**
+
+- if `guides/theme/` is missing, copy `references/theme/` of `skill-guides-common` to
+  `guides/theme/`. Never edit `main.css`, `main.js`, `dsc-nav.js` or `al.js` there; the app's
+  colours go in `guides/theme/public/app.css`;
+- copy the app icon to `guides/theme/public/`. If the icon is not in `app/Source/Media/` or at
+  the `logo` path of `app.json`, **ask the user**;
+- copy `references/docfx-base.json` to `guides/functional/docfx.json` and set `_appName`,
+  `_appLogoPath`, `_appFavIconPath` and `_appTitle` for both languages
+  (`[App Name] — Guida interna` / `[App Name] — Internal guide`). It builds Italian only;
+- copy `references/locales.json` to `guides/functional/locales.json` and keep only the
+  `Italiano` entry;
+- copy `references/index.html` to `guides/functional/index.html`.
+
+**English pass (step 4):** add the en-US content entry, the en-US `images/**` resource entry
+and `"en-US": { "dest": "en-US" }` under `groups` in `guides/functional/docfx.json`, and the
+`English` entry to `locales.json`. Nothing else changes.
 
 ---
 
@@ -504,18 +509,16 @@ both languages, labels translated.
 
 ## Phase 6 — Build and preview
 
-```powershell
-# Italian site
-docfx build "C:\<repo>\guides\functional\it-IT\docfx.json"
-docfx serve "C:\<repo>\guides\functional\it-IT\_site" -p 8081
+docfx 2.82 or later (needs .NET 10). One build for both languages:
 
-# English site
-docfx build "C:\<repo>\guides\functional\en-US\docfx.json"
-docfx serve "C:\<repo>\guides\functional\en-US\_site" -p 8082
+```powershell
+docfx build "C:\<repo>\guides\functional\docfx.json"
+docfx serve "C:\<repo>\guides\functional\_site" -p 8081
 ```
 
-Use different ports if previewing both simultaneously. Open every page that has a diagram: a
-Mermaid syntax error shows on the page, not in the build output.
+`http://localhost:8081/` redirects to `it-IT/`; the selector in the header switches language.
+Open every page that has a diagram: a Mermaid syntax error shows on the page, not in the build
+output.
 
 ---
 
@@ -617,13 +620,12 @@ current branch, with the change they document.
 
 | Path | Overwritten by docfx build? | Safe to edit manually? |
 |---|---|---|
-| `it-IT\_site\**` | Yes — every build | No |
-| `en-US\_site\**` | Yes — every build | No |
+| `_site\**` | Yes — every build | No |
 | `it-IT\*.md` | Never | Yes |
 | `en-US\*.md` | Never | Yes |
-| `*/docfx.json` | Never | Yes |
+| `docfx.json`, `locales.json`, `index.html` | Never | Yes |
 | `*/toc.yml` | Never | Yes |
-| `*/public\**` | Never | Yes |
+| `..\theme\**` | Never | No — copy of the master in `skill-guides-common`; only `app.css` and the icon are per repo |
 | `*/images\**` | Never | No — written by `bc-tutorial review` (Phase 7) |
 
 All markdown source files are hand-authored and never touched by docfx. Only `_site\` is
@@ -646,12 +648,14 @@ generated. The only edits the kit makes to a page are the image line under a mar
 - [ ] Field and action names match exactly what appears in the BC UI (Caption values)
 - [ ] FAQ entries cover enum fields, conditional behaviour, and common error conditions
 - [ ] `changelog.md` placeholder is present
-- [ ] Every page except `index.md` has the parent link under its title; `main.js` and `dsc-nav.js` are in `public\`; `_lang` is set
+- [ ] Every page except `index.md` has the parent link under its title; `guides/theme/public/` holds `main.js` and `dsc-nav.js`; `_lang` is set per language in `fileMetadata`
+- [ ] No link from one language folder to the other
 - [ ] Italian pass: `en-US/` was not created or touched
 - [ ] English pass: the parity check prints `0 differences`, and no Italian page was changed
-- [ ] Icon found and copied to `public\` of the language being written
-- [ ] `main.css` copied from `skill-guides-common` and colour variables adapted for this app's palette
-- [ ] `docfx.json` copied from the shared base, metadata updated; no path points outside the site's own folder
+- [ ] Icon found and copied to `guides\theme\public\`
+- [ ] `guides\theme\` is the copy from `skill-guides-common`, unchanged; the app's colours, if any, are in `app.css`
+- [ ] `guides\functional\docfx.json` copied from the shared base, metadata updated; its groups and `locales.json` list the languages of the guide's state (it-IT only until step 4)
+- [ ] `docfx build guides\functional\docfx.json` gives 0 errors and 0 warnings
 - [ ] `images\` folder exists
 - [ ] Tutorial steps that need a screenshot carry a capture marker (Phase 7), and
   `bc-tutorial validate guides/functional` shows 0 errors
@@ -662,9 +666,11 @@ generated. The only edits the kit makes to a page are the image line under a mar
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `docfx serve` shows file browser | `_site` path not specified | `docfx serve "...\it-IT\_site" -p 8081` |
-| Logo not showing | Icon not in `public\` or wrong filename in `docfx.json` | Verify `_appLogoPath` matches the actual filename |
-| CSS not applied | `main.css` missing from `public\`, or `public/**` missing from `resource` | Check `public\main.css` exists and `docfx.json` matches the shared base |
-| Diagram shows as text | Mermaid syntax error, or `modern` missing from `template` | Quote labels with punctuation; check the `template` array is `default`, `modern` |
+| `docfx serve` shows file browser | `_site` path not specified | `docfx serve "...\functional\_site" -p 8081` |
+| No language selector, or English missing from it | docfx older than 2.82, or en-US not in `groups` / `locales.json` | `docfx --version`; check `docfx.json` and `locales.json` against the guide's state |
+| `InvalidFileLink` on a link to `../en-US/…` or `../it-IT/…` | A link from one language folder to the other | Remove it: the selector switches language |
+| Logo not showing | Icon not in `guides\theme\public\` or wrong filename in `docfx.json` | Verify `_appLogoPath` matches the actual filename |
+| CSS not applied | `guides\theme\` missing, or `../theme` missing from `template` | Copy the theme from `skill-guides-common`; check `docfx.json` matches the shared base |
+| Diagram shows as text | Mermaid syntax error, or `modern` missing from `template` | Quote labels with punctuation; check the `template` array is `default`, `modern`, `../theme` |
 | Page missing from nav | `.md` file exists but not in `toc.yml` | Add entry to `toc.yml` |
 | Build error on missing file | `toc.yml` references a `.md` that does not exist yet | Create the file or remove the `toc.yml` entry |

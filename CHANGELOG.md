@@ -1,4 +1,13 @@
 # ALDC Core Changelog
+## [11.4.0] - 2026-12-15
+
+### Changed
+
+- **One docfx site per guide, with a language switcher**: each guide (`guides/functional`, `guides/customer`, `guides/developer`) is one site with a `docfx.json`, `locales.json` and `index.html` at the guide root and its languages in `it-IT/` and `en-US/`; the reader switches language in the site (docfx 2.82 locale selector). The language folders do not move, so Code Reader, bc-tutorial-kit and the parity and leak checks keep working. docfx 2.82 or later is required (.NET 10).
+- **One shared theme per repo**: `guides/theme/` (master copy in `skill-guides-common/references/theme/`) replaces the per-site copies; repo colours go in `app.css`. Search shows only the current language's pages. AL code blocks are highlighted in every guide.
+- **Partner guide**: aldoc builds the reference into every language folder (each needs `aldoc.json`), so the Italian site has the reference and links it like the English one. No links between language folders. The aldoc lookup prefers the `net10.0` build.
+- **Publishing**: the customer and partner guides of AppSource apps are published to `https://dsc-group.net/docs/<App>/{customer,developer}/<lang>/` by the al-appsource `PublishGuides.yaml` workflow when their state is `final`; the internal guide is never published.
+
 ## [11.3.0] - 2026-12-15
 
 ### Changed

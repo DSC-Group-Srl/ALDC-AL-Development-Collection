@@ -7,7 +7,8 @@ tables, steps, diagrams and capture markers. This script compares the two struct
     python check_guide_parity.py guides/functional [--master it-IT] [--other en-US] [--json]
 
 Exit code: 0 = no differences, 1 = differences found, 2 = bad usage.
-Generated folders are ignored: _site, reference, template, public, images.
+Generated folders are ignored: _site, reference, template, public, images, theme.
+The guide root (docfx.json, locales.json, index.html) is never read: only the two language folders are.
 """
 import argparse
 import json
@@ -15,7 +16,7 @@ import re
 import sys
 from pathlib import Path
 
-SKIP = {"_site", "reference", "template", "public", "images", "obj"}
+SKIP = {"_site", "reference", "template", "public", "images", "obj", "theme"}
 MARKER = re.compile(r"<!--\s*capture:(.*?)-->")
 KEY = re.compile(r'(\w+)=("[^"]*"|\S+)')
 TRANSLATED_KEYS = {"pins", "menu", "focus"}

@@ -203,17 +203,22 @@ enum 50000 "My Source Type"
 
 ### First-time initialisation
 
-Run `aldoc init` only when setting up the `guides\developer\en-US\` folder for the first time, or after upgrading the AL extension to a new major version. Under normal circumstances, skip `init` and go straight to Step 2.
+Run `aldoc init` only when setting up `guides\developer\` for the first time, or after upgrading the AL extension to a new major version. Under normal circumstances, skip `init` and go straight to Step 2.
+
+`init` overwrites what is in its output folder, so run it into an empty temporary folder (it must exist). Then copy its `template\` to the guide root, unchanged, and its `aldoc.json` to every language folder. The root `docfx.json` is the shared one, not aldoc's (`SKILL.md` § *First-time setup*).
 
 ```powershell
 $aldoc = "C:\Users\<username>\.vscode\extensions\ms-dynamics-smb.al-<version>\bin\win32\aldoc.exe"
 $app   = "C:\<repo>\app\<Publisher>_<Name>_<version>.app"
-$docs  = "C:\<repo>\guides\developer\en-US"
+$guide = "C:\<repo>\guides\developer"
+$init  = Join-Path $env:TEMP "aldoc-init"
 
-& $aldoc init -o $docs -T $app
+New-Item -ItemType Directory -Force $init | Out-Null
+& $aldoc init -o $init -T $app
+Copy-Item -Recurse "$init\template" "$guide\template"
+Copy-Item "$init\aldoc.json" "$guide\it-IT\aldoc.json"
+Copy-Item "$init\aldoc.json" "$guide\en-US\aldoc.json"     # once en-US\ exists
 ```
-
-**Warning:** `init` overwrites `template\`, `docfx.json`, `index.md`, and `toc.yml`. Reapply brand customisations afterwards.
 
 ### Step 1 — Identify the latest `.app` file
 
@@ -221,30 +226,32 @@ $docs  = "C:\<repo>\guides\developer\en-US"
 Get-ChildItem "C:\<repo>\app\*.app" | Sort-Object Name
 ```
 
-### Step 2 — Run `aldoc build`
+### Step 2 — Run `aldoc build`, once per language folder
 
 ```powershell
-$aldoc = "C:\Users\<username>\.vscode\extensions\ms-dynamics-smb.al-<version>\bin\win32\aldoc.exe"
-$app   = "C:\<repo>\app\<Publisher>_<Name>_<version>.app"
-$docs  = "C:\<repo>\guides\developer\en-US"
 $pkgs  = "C:\<repo>\app\.alpackages"
 
-& $aldoc build -s $app -o $docs -c $pkgs
+& $aldoc build -s $app -o "$guide\it-IT" -c $pkgs
+& $aldoc build -s $app -o "$guide\en-US" -c $pkgs     # once en-US\ exists
 ```
 
-### Step 3 — Run `docfx build`
+Without `aldoc.json` in the language folder, base-app objects come out as internal and docfx reports `UidNotFound`.
+
+### Step 3 — Run `docfx build` (docfx 2.82 or later)
 
 ```powershell
-docfx build "$docs\docfx.json"
+docfx build "$guide\docfx.json"
 ```
+
+One build makes both languages: `_site\it-IT\` and `_site\en-US\`.
 
 ### Step 4 — Preview locally
 
 ```powershell
-docfx serve "$docs\_site" -p 9090
+docfx serve "$guide\_site" -p 9089
 ```
 
-Open http://localhost:9090
+Open http://localhost:9089
 
 ---
 

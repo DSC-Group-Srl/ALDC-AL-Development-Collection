@@ -4,8 +4,9 @@ description: >
   The shared rules of everything written under a Business Central repo's guides/ folder: the
   three guides and who reads each (internal guide for DSC consultants, customer guide for
   customers and AppSource, partner guide for partners who extend the app), the folder layout,
-  the language rules, how to tell a Global app from a PTE, the docfx base configuration and
-  brand CSS, and the rules for flow diagrams (Mermaid). Load it first, before
+  the language rules, how to tell a Global app from a PTE, the docfx site of each guide (one
+  site per guide with both languages) and the shared theme, what is published on
+  dsc-group.net, and the rules for flow diagrams (Mermaid). Load it first, before
   skill-functional-docfx, skill-customer-docfx, skill-aldoc or skill-developer-docfx, and
   whenever the user asks which guide a piece of content belongs to, who a guide is for, where
   a page goes under guides/, or how to draw a flow diagram in a guide.
@@ -13,9 +14,10 @@ description: >
 
 # Guides — shared rules
 
-> docfx base configuration: `references/docfx-base.json`
-> Brand CSS (one copy for every site): `references/main.css`
-> Site script, the way back (one copy for every site): `references/main.js`, `references/dsc-nav.js`
+> docfx base configuration (one per guide): `references/docfx-base.json`
+> Root files of a guide: `references/locales.json`, `references/index.html`
+> Theme, master copy of `guides/theme/`: `references/theme/public/` (`main.css`, `app.css`,
+> `main.js`, `dsc-nav.js`, `al.js`)
 > Flow diagrams: `references/diagrams.md`
 
 Every app has up to **three guides**. Each has one reader, one purpose and its own rules. Never
@@ -56,19 +58,27 @@ internal guide only.
 
 ```
 guides/                     ← repo root, sibling of app/; never inside app/
+├── theme/                  the shared theme, one copy per repo, never edited by hand
+│   └── public/             main.css, app.css, main.js, dsc-nav.js, al.js, <app-icon>.png
 ├── functional/             internal guide
+│   ├── docfx.json          one build for the guide, one content group per language
+│   ├── locales.json        the languages the selector offers
+│   ├── index.html          redirects to ./it-IT/
 │   ├── capture.json
-│   ├── it-IT/              docfx.json, toc.yml, *.md, images/, public/
-│   └── en-US/
+│   ├── it-IT/              index.md, toc.yml, *.md, images/
+│   └── en-US/              same, once the PM has validated the Italian
 ├── customer/               customer guide (same shape as functional/)
-│   ├── capture.json
+│   ├── docfx.json, locales.json, index.html, capture.json
 │   ├── .guidecheck.json    optional: exceptions for the leak check
 │   ├── it-IT/
 │   └── en-US/
 ├── developer/              partner guide (Global) or internals (PTE)
-│   ├── it-IT/              the hand-written articles, in Italian
-│   └── en-US/              the same articles in English + the generated reference
+│   ├── docfx.json, locales.json, index.html
+│   ├── template/           aldoc's ContentTemplate (Global), unchanged
+│   ├── it-IT/              articles in Italian + aldoc.json + the generated reference
+│   └── en-US/              the same articles in English + aldoc.json + the generated reference
 ├── guides-status.json      where each guide is in the process below
+├── publish.json            optional, AppSource apps: the folder name on dsc-group.net
 └── word/                   Word manuals, tutorials and release notes of the app (skill-functional-docx)
 ```
 
@@ -78,8 +88,11 @@ Analyses (DAF), estimates, offers and meeting documents with the customer belong
 not to the app: they go in the requirement folder (`app/requirements/in-progress/<req>/`),
 never under `guides/`.
 
-Every site is self-contained: its own `docfx.json` and its own copy of the CSS. No site reads
-a template folder from another site.
+Each guide is **one docfx site with both languages**: one `docfx.json` at the guide root, one
+content group per language folder, a language selector in the header. The three guides share
+one theme, `guides/theme/`. Nothing in a build reads a file outside the repo.
+
+`_site/` and `reference/` are generated, never edited and never committed.
 
 ## The process: four steps, every time
 
@@ -92,7 +105,7 @@ The `al-documentation-conductor` agent runs them; nothing skips one.
 | 1. Pre-analysis | Read the app: areas, workflows, setup, what another extension can reach, limits of the version, what guides already exist | A feature inventory | — |
 | 2. Content proposal | For each of the three guides: the pages, what each covers, its tutorials and diagrams, and what the customer guide leaves out | `<app>-content-proposal.md` | **PM approves the contents** |
 | 3. Draft in Italian | The three guides are written **in Italian only**, built and previewed | `guides/*/it-IT/`, state `draft` | **PM validates the drafts** |
-| 4. Final in Italian and English | Corrections from the PM go into the Italian pages; then each guide is translated into English and the generated reference is built | `guides/*/en-US/`, state `final` | — |
+| 4. Final in Italian and English | Corrections from the PM go into the Italian pages; then each guide is translated into English, the generated reference is built, and the en-US group goes into the guide's `docfx.json` and the English entry into its `locales.json` | `guides/*/en-US/`, state `final` | — |
 
 Rules of the process:
 
@@ -128,16 +141,32 @@ step 1 and writes it at each gate.
 | `validated` | the PM approved the Italian; translation pending | to be written |
 | `final` | Italian and English aligned | aligned |
 
+What the build of a guide holds in each state:
+
+| State | `en-US/` folder | `docfx.json` groups | `locales.json` |
+|---|---|---|---|
+| `proposed`, `draft`, `validated` (first time) | absent | it-IT only | Italiano only |
+| `final` | present | it-IT + en-US | both |
+| refresh (`draft` again after `final`) | present, may be behind | both | both |
+
+During a refresh the English pages may be behind. The selector handles a page missing in
+English: it opens the English home page. The agent that writes the translation in step 4 also
+adds the en-US group and the English entry; nobody adds them earlier.
+
 ## Languages
 
 - **Italian is the master** of all three guides and the only language of a draft.
 - English is a translation of validated Italian pages: same pages, same sections, same level
   of detail, same diagrams (labels translated), same capture markers.
   `python "${CLAUDE_PLUGIN_ROOT}/tools/docs/check_guide_parity.py" guides/<guide>` checks it.
-- **Partner guide / PTE internals:** `developer/it-IT/` holds the hand-written articles in
-  Italian; `developer/en-US/` holds the same articles in English plus the reference generated
-  from the code, which exists in English only. The Italian site links to the English reference.
-  AL names, signatures and code examples are never translated.
+- **Partner guide / PTE internals:** `developer/it-IT/` holds the articles in Italian,
+  `developer/en-US/` the same articles in English. aldoc runs once per language folder, so both
+  hold the reference generated from the code. Its text comes from the XML comments and is
+  English in both; only the page frame is Italian. Articles in both languages link objects at
+  `reference/<app-folder>/…`. AL names, signatures and code examples are never translated.
+- **No link from one language folder to the other** (`../en-US/…` from an Italian page, or the
+  reverse). docfx builds each group on its own and reports `InvalidFileLink`. The reader
+  changes language with the selector.
 - Field, action and page names are the captions the user sees, in the page's language: it-IT
   captions from the it-IT XLF, en-US captions from the AL `Caption`. Never free-translate one.
 
@@ -152,42 +181,71 @@ Every documentation agent and skill uses this method, so they always agree.
 
 ## docfx: one base for every site
 
-**Internal and customer guide.** Copy `references/docfx-base.json` to `<site>/docfx.json` and fill the four values in
-`globalMetadata` plus `_lang` (`it` for an Italian site, `en` for an English one). Copy
-`references/main.css`, `references/main.js` and `references/dsc-nav.js` to `<site>/public/`,
-and the app icon to `<site>/public/`. The base uses docfx's built-in `default` + `modern` templates; `public/` is a
-resource folder, and its `main.css` replaces the template's empty one. Nothing else is needed.
+Every guide is built by **docfx 2.82 or later** (it needs .NET 10). 2.82 adds the language
+selector and builds one folder per language from one `docfx.json`. Check with `docfx --version`;
+update with `dotnet tool update -g docfx`.
 
-**Partner guide and PTE internals.** `guides/developer/it-IT/` (articles only) uses the same
-base as the two functional guides. `guides/developer/en-US/` keeps the `docfx.json` and the
-`template/ContentTemplate/` folder that `aldoc init` creates (or that `skill-developer-docfx`
-scaffolds); the same `main.css` and `dsc-nav.js` go in `template/ContentTemplate/public/`.
-`aldoc init` writes its own `main.js` there: do not replace it, add `import './dsc-nav.js'` as
-its second line. Set `_lang` in its `docfx.json` too.
+### The theme: `guides/theme/`
 
-| Site | `_appTitle` (it-IT / en-US) | Preview port |
+- **Master copy:** `references/theme/` in this skill. Every change to the theme is made there,
+  never in a repo.
+- **In each repo:** `guides/theme/`, a copy of the master, shared by the three guides. The
+  scaffold of the first guide copies it when it is missing. Never edit it by hand.
+- GITCloner's "Aggiorna il tema delle guide" rewrites `guides/theme/` in every repo from the
+  master and commits it. It never overwrites `app.css`.
+- `public/` holds `main.css` (brand CSS), `app.css` (this repo's colours), `main.js` (locale
+  selector, search languages, AL highlighting), `dsc-nav.js` (the way back, search limited to
+  the current language), `al.js` (AL highlighting in code blocks) and the app icon.
+- **Per-repo colours.** `main.css` keeps the default variables in `:root` and
+  `[data-bs-theme="dark"]` and imports `app.css`. A repo that needs other colours overrides
+  those variables in `guides/theme/public/app.css`. Never change colours in `main.css`.
+- **The app icon** goes in `guides/theme/public/<app-icon>.png`. Find it in
+  `app/Source/Media/` (or the `logo` path in `app.json`); if there is none, ask the user.
+
+### The root files of each guide
+
+| File | Copy from | Fill in |
 |---|---|---|
-| Internal | `[App] — Guida interna` / `[App] — Internal guide` | 8081 / 8082 |
-| Customer | `[App] — Guida utente` / `[App] — User guide` | 8083 / 8084 |
-| Partner | `[App] — Guida per i partner` / `[App] — Partner guide` | 9089 / 9090 |
-| Internals (PTE) | `[App] — Dettagli interni` / `[App] — Developer internals` | 9092 / 9091 |
+| `docfx.json` | `references/docfx-base.json` | `_appName`, `_appLogoPath` and `_appFavIconPath` (`public/<app-icon>.png`), `_appTitle` for both languages (table below) |
+| `locales.json` | `references/locales.json` | keep only the languages built (see the state table under *The process*) |
+| `index.html` | `references/index.html` | nothing: it redirects to `./it-IT/` |
 
-Adapt the colour variables in `:root` and `[data-bs-theme="dark"]` of `main.css` to the app's
-palette. Find the icon in `app/Source/Media/` (or the `logo` path in `app.json`); if there is
-none, ask the user.
+- The base starts Italian-only: one content group, one resource group, `groups` with
+  `it-IT`. At step 4 add the same three entries for `en-US` (`"src": "en-US"`,
+  `"group": "en-US"`, `"en-US": { "dest": "en-US" }`).
+- `fileMetadata` sets `_lang` (`it` / `en`) and `_appTitle` per language folder. Keep both
+  entries even before English exists.
+- `"template": ["default", "modern", "../theme"]`: docfx's `modern` template, then our theme,
+  so our `main.css` and `main.js` win.
+- **Partner guide and PTE internals.** The content `files` add `"reference/**/*.yml"` and
+  `"reference/**/*.md"`, and `template` is
+  `["default", "modern", "template/ContentTemplate", "../theme"]`: aldoc's template first, then
+  the theme, so our `main.js` and `main.css` win over aldoc's. `template/` sits at the guide
+  root and is not edited.
+- Search is one index for the whole site; `dsc-nav.js` hides the results of the other language.
+
+| Guide | `_appTitle` (it-IT / en-US) | Preview port |
+|---|---|---|
+| Internal | `[App] — Guida interna` / `[App] — Internal guide` | 8081 |
+| Customer | `[App] — Guida utente` / `[App] — User guide` | 8083 |
+| Partner | `[App] — Guida per i partner` / `[App] — Partner guide` | 9089 |
+| Internals (PTE) | `[App] — Dettagli interni` / `[App] — Developer internals` | 9091 |
+
+One port per guide: both languages are in the same site.
 
 **The header.** `main.css` shows the logo as a centred 36 px square with rounded corners and
 keeps a gap between it and the app name. An icon saved with a margin above and below loses the
 margin instead of showing it as a band. This works when the subject is in the middle of the
 image; if it is not, ask the user for a square icon. Never edit the header's HTML and never
-write per-site CSS for the logo: fix `main.css` in this skill, so every guide gets it.
+write per-repo CSS for the logo: fix `main.css` in this skill, so every guide gets it.
 
 ```powershell
-docfx build "<repo>\guides\<site-folder>\docfx.json"
-docfx serve "<repo>\guides\<site-folder>\_site" -p <port>
+docfx build "<repo>\guides\<guide>\docfx.json"
+docfx serve "<repo>\guides\<guide>\_site" -p <port>
 ```
 
-`_site/` is generated on every build and never committed.
+The site opens at `http://localhost:<port>/` and redirects to `it-IT/`. `_site/` is generated on
+every build and never committed.
 
 ## Links: there is always a way back
 
@@ -212,8 +270,9 @@ required on every site of every guide:
 2. **The way back, from the site script.** `dsc-nav.js` adds a **← Torna indietro / ← Back**
    link at the top of the article whenever the reader arrived from another page of the site or
    jumped to a section of the same page; it returns to the exact point they left. It needs
-   `main.js`, `dsc-nav.js` and `_lang` as described under *docfx*. Nothing to write in the
-   pages for it.
+   `main.js` and `dsc-nav.js` from `guides/theme/public/`, and `_lang` per language set
+   through `fileMetadata` in the guide's `docfx.json` (it reads `<html lang>` for the label).
+   Nothing to write in the pages for it.
 
 Rules for the links you write:
 
@@ -221,7 +280,26 @@ Rules for the links you write:
   not add hand-written "torna su" or "torna a …" lines inside or at the end of sections.
 - A page must be reachable from `toc.yml`: never link to a page that is not in it.
 - Link text says where the link goes (`[Configurazione](setup.md)`), never "qui" or "clicca".
+- Never link from one language folder to the other: docfx reports `InvalidFileLink`. The
+  language selector is the only way across.
 - After writing or moving pages, check every link and anchor in the built HTML.
+
+## What is published
+
+| Guide | Where | When |
+|---|---|---|
+| Internal (`functional/`) | never public: Code Reader reads it from the repo and the release zip | — |
+| Customer (`customer/`) | `https://dsc-group.net/docs/<Folder>/customer/<lang>/` | AppSource app, and `guides-status.json` says `customer.state = final` |
+| Partner (`developer/`) | `https://dsc-group.net/docs/<Folder>/developer/<lang>/` | AppSource app, and `developer.state = final` |
+
+- The AL-Go workflow `PublishGuides.yaml` (al-appsource repos only) builds and uploads them on
+  every release. A PTE publishes nothing.
+- `<Folder>` is `name` from `app/app.json` with every character that is not a letter, a digit
+  or `-` removed (`Dyna AI Translator v2` → `DynaAITranslatorv2`). `guides/publish.json`
+  `{ "folder": "..." }` overrides it, for apps already published under another name. The
+  server is case-sensitive.
+- The published site is exactly the built `_site`: whatever is in a guide that is `final` is
+  public. Write the customer and partner guides for outside readers.
 
 ## Secrets are never written, not even as examples
 

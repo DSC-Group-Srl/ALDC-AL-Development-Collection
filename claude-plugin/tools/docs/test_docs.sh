@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Self-test for tools/docs (check_customer_guide.py, check_guide_parity.py). Temp folders only; exits non-zero on any failure.
+# Self-test for tools/docs (check_customer_guide.py, check_guide_parity.py) and the docfx shape of skill-guides-common (needs docfx >= 2.82; DOCFX overrides the command). Temp folders only; exits non-zero on any failure.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/../python/find-python.sh"
@@ -123,6 +123,108 @@ out="$(par "$P")"
 check "parity: diagram arrow removed" "$out" 'diff +a.md +mermaid arrows'
 out="$(par "$T/par/none")"
 check "parity: missing folder exit 2" "$out" 'exit=2'
+mkdir -p "$T/par/root/it-IT" "$T/par/root/en-US" "$T/par/root/theme/public"
+printf '{}' > "$T/par/root/docfx.json"; printf '[]' > "$T/par/root/locales.json"; printf '<html></html>' > "$T/par/root/index.html"
+echo '# A' > "$T/par/root/it-IT/index.md"; echo '# A' > "$T/par/root/en-US/index.md"
+echo '# theme' > "$T/par/root/it-IT/theme.md"; mkdir -p "$T/par/root/it-IT/theme"; echo '# x' > "$T/par/root/it-IT/theme/x.md"
+cp "$T/par/root/it-IT/theme.md" "$T/par/root/en-US/theme.md"
+out="$(par "$T/par/root")"
+check "parity: root files and theme folder are not pages" "$out" '2 files in it-IT, 2 in en-US, 0 differences'
+mkdir -p "$T/cust/theme" "$T/cust/_site" "$T/cust/it-IT"
+printf '{"build":{}}' > "$T/cust/docfx.json"; printf '<html></html>' > "$T/cust/index.html"
+echo '# Dentro la codeunit' > "$T/cust/theme/x.md"; echo '# Dentro la codeunit' > "$T/cust/_site/x.md"
+echo '# App' > "$T/cust/it-IT/index.md"
+out="$(run "$T/cust")"
+check "customer: root files, theme and _site are not pages" "$out" '1 pages, 0 errors'
+
+# ---------------------------------------------------------------- docfx: one site per guide
+# Builds the shape of skill-guides-common (references/docfx-base.json + the theme) with docfx >= 2.82.
+# DOCFX overrides the command, e.g. DOCFX=/path/to/docfx.exe bash test_docs.sh
+REF="$HERE/../../skills/skill-guides-common/references"
+DOCFX="${DOCFX:-docfx}"
+ver="$("$DOCFX" --version 2>/dev/null | head -n1 | tr -d '\r')"
+if ! printf '%s' "$ver" | grep -qE '^[0-9]+\.[0-9]+'; then
+  bad "docfx not found ($DOCFX): install docfx >= 2.82 (needs .NET 10) or set DOCFX"
+elif [ "$(printf '%s' "$ver" | awk -F'[.+]' '{print ($1>2 || ($1==2 && $2>=82)) ? "y" : "n"}')" != y ]; then
+  bad "docfx $ver is too old: the guides need docfx >= 2.82 (dotnet tool update -g docfx)"
+else
+  ok "docfx $ver"
+  B="$T/repo/guides"; mkdir -p "$B"
+  cp -r "$REF/theme" "$B/theme"
+  "$PY" -c 'import base64,sys; open(sys.argv[1],"wb").write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))' "$B/theme/public/app-icon.png"
+  fill() {
+    "$PY" - "$REF/docfx-base.json" "$1" "$2" "$3" <<'EOF'
+import json, sys
+src, dest, langs, kind = sys.argv[1], sys.argv[2], sys.argv[3].split(","), sys.argv[4]
+d = json.load(open(src, encoding="utf-8"))
+b = d["build"]
+b["globalMetadata"].update({"_appName": "Test App", "_appLogoPath": "public/app-icon.png", "_appFavIconPath": "public/app-icon.png"})
+b["fileMetadata"]["_appTitle"] = {"it-IT/**": "Test App — Guida interna", "en-US/**": "Test App — Internal guide"}
+for lang in langs[1:]:
+    c = dict(b["content"][0]); c.update({"src": lang, "group": lang}); b["content"].append(c)
+    r = dict(b["resource"][0]); r.update({"src": lang, "group": lang}); b["resource"].insert(len(langs) - 1, r)
+    b["groups"][lang] = {"dest": lang}
+if kind == "developer":
+    for c in b["content"]:
+        c["files"] = c["files"] + ["reference/**/*.yml", "reference/**/*.md"]
+    b["template"] = ["default", "modern", "template/ContentTemplate", "../theme"]
+json.dump(d, open(dest, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+EOF
+  }
+  guide() {
+    local g="$B/$1"; mkdir -p "$g/it-IT/images"
+    cp "$REF/index.html" "$g/index.html"
+    "$PY" -c 'import json,sys; l=[e for e in json.load(open(sys.argv[1],encoding="utf-8")) if e["url"].strip("./") in sys.argv[3].split(",")]; json.dump(l,open(sys.argv[2],"w",encoding="utf-8"),ensure_ascii=False)' "$REF/locales.json" "$g/locales.json" "$2"
+    fill "$g/docfx.json" "$2" "$1"
+    printf '# Introduzione\n\nVedi [Configurazione](setup.md).\n\n```al\nprocedure Run()\nbegin\nend;\n```\n' > "$g/it-IT/index.md"
+    printf '# Configurazione\n\n[← Introduzione](index.md)\n\n![Schermata](images/a.png)\n' > "$g/it-IT/setup.md"
+    printf -- '- name: Introduzione\n  href: index.md\n- name: Configurazione\n  href: setup.md\n' > "$g/it-IT/toc.yml"
+    cp "$B/theme/public/app-icon.png" "$g/it-IT/images/a.png"
+    case "$2" in *en-US*)
+      mkdir -p "$g/en-US/images"
+      printf '# Introduction\n\nSee [Setup](setup.md).\n' > "$g/en-US/index.md"
+      printf '# Setup\n\n[← Introduction](index.md)\n\n![Screen](images/a.png)\n' > "$g/en-US/setup.md"
+      printf -- '- name: Introduction\n  href: index.md\n- name: Setup\n  href: setup.md\n' > "$g/en-US/toc.yml"
+      cp "$g/it-IT/images/a.png" "$g/en-US/images/a.png" ;;
+    esac
+  }
+  build() { "$DOCFX" build "$B/$1/docfx.json" 2>&1; echo "exit=$?"; }
+  warnings() { printf '%s' "$1" | grep -oE '[0-9]+ warning' | head -n1 | grep -oE '[0-9]+'; }
+
+  guide functional it-IT
+  out="$(build functional)"; S="$B/functional/_site"
+  check "docfx: Italian-only guide builds" "$out" 'exit=0'
+  check "docfx: Italian-only guide has 0 warnings" "$(warnings "$out")" '^0$'
+  for f in index.html locales.json it-IT/index.html it-IT/setup.html it-IT/images/a.png \
+           public/main.js public/main.css public/app.css public/dsc-nav.js public/al.js public/app-icon.png; do
+    [ -f "$S/$f" ] && ok "docfx: _site/$f" || bad "docfx: _site/$f missing"
+  done
+  check "docfx: theme main.js wins over modern's" "$(cat "$S/public/main.js" 2>/dev/null)" "locales: new URL\('\.\./locales\.json'"
+  check "docfx: Italian pages have lang it" "$(cat "$S/it-IT/setup.html" 2>/dev/null)" '<html lang="it"'
+  check "docfx: Italian title from fileMetadata" "$(cat "$S/it-IT/setup.html" 2>/dev/null)" 'Guida interna'
+  check "docfx: locales.json lists Italian only" "$(cat "$S/locales.json" 2>/dev/null)" '^\[\{"label": "Italiano", "url": "\./it-IT/"\}\]$'
+  [ -d "$S/en-US" ] && bad "docfx: no en-US folder before step 4" || ok "docfx: no en-US folder before step 4"
+
+  rm -rf "$B/functional"; guide functional it-IT,en-US
+  out="$(build functional)"
+  check "docfx: guide with both languages builds" "$out" 'exit=0'
+  check "docfx: both languages, 0 warnings" "$(warnings "$out")" '^0$'
+  check "docfx: English pages have lang en" "$(cat "$S/en-US/setup.html" 2>/dev/null)" '<html lang="en"'
+  check "docfx: English title from fileMetadata" "$(cat "$S/en-US/setup.html" 2>/dev/null)" 'Internal guide'
+  check "docfx: locales.json lists both" "$(cat "$S/locales.json" 2>/dev/null)" 'it-IT.*en-US'
+  check "docfx: one search index for the site" "$(cat "$S/index.json" 2>/dev/null)" 'en-US/setup.html.*|it-IT/setup.html'
+
+  printf '# Configurazione\n\n[← Introduzione](index.md)\n\n[English](../en-US/setup.md)\n' > "$B/functional/it-IT/setup.md"
+  out="$(build functional)"
+  check "docfx: a link to the other language folder is InvalidFileLink" "$out" 'InvalidFileLink'
+
+  guide developer it-IT,en-US
+  mkdir -p "$B/developer/template/ContentTemplate/public"
+  printf 'export default { aldoc: true }\n' > "$B/developer/template/ContentTemplate/public/main.js"
+  out="$(build developer)"
+  check "docfx: developer guide with aldoc's template builds" "$out" 'exit=0'
+  check "docfx: theme main.js wins over aldoc's" "$(cat "$B/developer/_site/public/main.js" 2>/dev/null)" 'dsc-nav\.js'
+fi
 
 [ "$FAIL" = 0 ] && echo "ALL OK" || echo "FAILURES"
 exit "$FAIL"

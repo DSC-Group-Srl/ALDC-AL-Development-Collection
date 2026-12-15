@@ -14,7 +14,7 @@ description: >
 # Developer Internals Documentation — docfx (PTE apps)
 
 > Load `bc-dev:skill-guides-common` first: the three guides and their readers, the layout,
-> the brand CSS (`main.css`) and the diagram rules live there.
+> the docfx base, the shared theme (`guides/theme/`) and the diagram rules live there.
 > Agent-assisted sweep guide: `references/agent-sweep-guide.md`
 
 ---
@@ -22,8 +22,8 @@ description: >
 ## Overview
 
 This skill is the **PTE counterpart to `skill-aldoc`**. Both produce a technical, developer-facing
-docfx site at the same location — `guides/developer/en-US/` — but they map fundamentally different
-things:
+docfx site at the same location — `guides/developer/`, one site with an `it-IT` and an `en-US`
+folder — but they map fundamentally different things:
 
 - **skill-aldoc** documents the app's **public interface surface** (objects, public procedures,
   integration events, fields, enum values) via XML doc comments, extracted from the compiled
@@ -236,17 +236,21 @@ Before running `docfx build`, verify:
 
 ### Languages
 
-The internals pages are **drafted in Italian** in `guides/developer/it-IT/` (same structure,
-`docfx.json` from the shared base) and the project manager validates that draft; only then
-are they translated into `guides/developer/en-US/` (`bc-dev:skill-guides-common` § *The
-process*). Your caller says which pass you are in (`language: it-IT` or `language: en-US`).
-AL names and code are never translated. The paths below show `en-US`; in the Italian pass
-read them as `it-IT`.
+The internals pages are **drafted in Italian** in `guides/developer/it-IT/` and the project
+manager validates that draft; only then are they translated into `guides/developer/en-US/`
+(`bc-dev:skill-guides-common` § *The process*). AL names and code are never translated.
+Your caller says which pass you are in:
+
+- `language: it-IT` — write `it-IT/` only. Do not create or touch `en-US/`.
+- `language: en-US` — translate the validated pages into `en-US/`, add the `en-US` group to
+  `docfx.json` and the English entry to `locales.json`.
 
 ### Links
 
-Every page except `index.md` has the parent link under its title, and the site carries
-`dsc-nav.js` (`skill-guides-common` § *Links: there is always a way back*).
+Every page except `index.md` has the parent link under its title; the shared theme carries
+`dsc-nav.js` (`skill-guides-common` § *Links: there is always a way back*). A link from one
+language folder to the other is not allowed: docfx checks each group on its own and reports
+`InvalidFileLink`.
 
 ### Diagrams
 
@@ -257,65 +261,39 @@ Draw them from the code, in the same pass that writes the page.
 
 ### Folder skeleton
 
-Unlike `skill-aldoc`, there is no `aldoc init` to scaffold this folder — create it directly if
-it doesn't already exist. **Check first** — if `guides\developer\en-US\` already exists (e.g. from
-a prior run of this skill, or because the app was previously AppSource and is now PTE), reuse it
-and only add/update the `internals\` pages; do not overwrite `docfx.json`/`toc.yml`/`index.md`/
-`template\` unless they're missing.
+The guide is **one docfx site** with one content group per language:
+
+```
+guides/
+├── theme/                  the shared theme (skill-guides-common), never edited here
+└── developer/
+    ├── docfx.json          one build, one group per language
+    ├── locales.json        the languages the selector offers
+    ├── index.html          redirects to ./it-IT/
+    ├── it-IT/              index.md, toc.yml, internals/*.md, images/
+    └── en-US/              same, once the PM has validated the Italian
+```
+
+Unlike `skill-aldoc`, there is no `aldoc init` and no `template/` folder — create the guide
+directly if it doesn't already exist. **Check first** — if `guides\developer\` already exists
+(e.g. from a prior run of this skill, or because the app was previously AppSource and is now
+PTE), reuse it and only add/update the `internals\` pages; do not overwrite `docfx.json`,
+`locales.json`, `index.html`, `toc.yml` or `index.md` unless they're missing.
 
 ```powershell
-$docs = "C:\<repo>\guides\developer\en-US"
-New-Item -ItemType Directory -Force "$docs\internals"
-New-Item -ItemType Directory -Force "$docs\template\ContentTemplate\public"
+$guide = "C:\<repo>\guides\developer"
+New-Item -ItemType Directory -Force "$guide\it-IT\internals"
 ```
 
-`docfx.json` (create if absent — note the `template` path is **local**, not `../`, since this
-file lives directly inside `guides\developer\en-US\`, matching what `aldoc init` would have
-produced structurally for the same folder):
+`docfx.json`, `locales.json` and `index.html` (create if absent) come from
+`skill-guides-common` (`references/docfx-base.json`, `locales.json`, `index.html`), with
+`template` `["default", "modern", "../theme"]` and `fileMetadata._appTitle`
+`[App] — Dettagli interni` / `[App] — Developer internals`. The base picks up `internals/`
+through `**/*.md`; nothing to add per page. In the Italian pass `docfx.json` has only the
+`it-IT` group and `locales.json` only Italian; the English pass adds the `en-US` content and
+resource entries, the `en-US` group and the English entry.
 
-```json
-{
-    "build": {
-        "content": [
-            {
-                "files": [
-                    "*.md",
-                    "internals/*.md",
-                    "toc.yml"
-                ]
-            }
-        ],
-        "resource": [
-            {
-                "files": [
-                    "template/ContentTemplate/public/**"
-                ]
-            }
-        ],
-        "dest": "_site",
-        "globalMetadata": {
-            "_appName": "[App Name]",
-            "_appTitle": "[App Name] — Developer Reference",
-            "_appFooter": "Made with <a href=\"https://dotnet.github.io/docfx\">DocFx</a>",
-            "_appLogoPath": "template/ContentTemplate/public/[app-icon].png",
-            "_enableSearch": true,
-            "_disableTocFilter": false,
-            "_disableToc": false,
-            "_noindex": false,
-            "_disableNextArticle": true
-        },
-        "template": [
-            "default",
-            "modern",
-            "template/ContentTemplate"
-        ],
-        "markdownEngineName": "markdig",
-        "disableGitFeatures": true
-    }
-}
-```
-
-`toc.yml` (create if absent — regenerate the `items:` list to match whichever `internals/*.md`
+`toc.yml` in each language folder (create if absent — regenerate the `items:` list to match whichever `internals/*.md`
 pages actually exist for this app):
 
 ```yaml
@@ -341,7 +319,7 @@ pages actually exist for this app):
 
 Omit any `toc.yml` entry whose page doesn't exist for this app.
 
-`index.md` (create if absent):
+`index.md` in each language folder (create if absent; the Italian one in Italian):
 
 ```markdown
 # [App Name] — Developer Reference
@@ -366,45 +344,33 @@ or maintaining it — not a public API reference (this app has no AppSource-faci
 
 ### Build
 
+docfx **2.82 or later** is required (locale selector and content groups). One build makes
+both languages:
+
 ```powershell
-docfx build "$docs\docfx.json"
-docfx serve "$docs\_site" -p 9091
+docfx build "$guide\docfx.json"
+docfx serve "$guide\_site" -p 9091
 ```
 
-Use a distinct port from `skill-aldoc`'s default (9090) and `skill-functional-docfx`'s defaults
-(8081/8082) if previewing multiple sites simultaneously.
+The site opens on `/it-IT/`; the selector switches to `/en-US/`. Port 9091 is this guide's
+(`skill-guides-common` lists one port per guide).
 
 ---
 
 ## Phase 3 — Brand customization
 
-### Find and copy the app icon
+Nothing is copied into the guide. The look of every guide of the repo comes from the shared
+theme in `guides/theme/` (`bc-dev:skill-guides-common`): `main.css`, `main.js`, `dsc-nav.js`,
+the app icon, and `app.css` for the repo's own colours. If `guides/theme/` is missing, create
+it as `skill-guides-common` says; never edit its files except `app.css`.
 
-```
-<repo>\app\Source\Media\     ← .png or .svg app icon
-```
+The app icon is in `<repo>\app\Source\Media\` (`.png` or `.svg`); if not found, **ask the
+user**. It goes to `guides\theme\public\<app-icon>.png`, once for all guides, and
+`_appLogoPath` / `_appFavIconPath` in `docfx.json` are `public/<app-icon>.png`.
 
-If not found, **ask the user** before proceeding.
-
-```powershell
-Copy-Item "C:\<repo>\app\Source\Media\<app-icon>.png" `
-          "C:\<repo>\guides\developer\en-US\template\ContentTemplate\public\<app-icon>.png"
-```
-
-### Copy `main.css`
-
-The brand CSS is `references/main.css` of `bc-dev:skill-guides-common` — one copy for every
-site of the app. Adapt the colour variables in `:root` and
-`[data-bs-theme="dark"]` for the target extension's palette.
-
-```powershell
-Copy-Item "<skill-guides-common>\references\main.css" `
-          "C:\<repo>\guides\developer\en-US\template\ContentTemplate\public\main.css"
-```
-
-> **Note**: if this app was ever AppSource and had `skill-aldoc` run against it, this folder and
-> its `main.css` may already exist and be branded — reuse it rather than overwriting, unless the
-> user asks for a rebrand.
+> **Note**: if this app was ever AppSource and had `skill-aldoc` run against it, the guide may
+> already have aldoc's `template/` and `reference/` folders. Reuse the guide and leave them
+> alone unless the user asks to remove them.
 
 ---
 
@@ -412,12 +378,12 @@ Copy-Item "<skill-guides-common>\references\main.css" `
 
 | Path | Overwritten by this skill? | Safe to edit? |
 |---|---|---|
-| `internals\*.md` | Yes — every content pass, only for subsystems touched | Yes (hand-authored, never auto-generated) |
+| `<lang>\internals\*.md` | Yes — every content pass, only for subsystems touched | Yes (hand-authored, never auto-generated) |
 | `_site\**` | Yes — every `docfx build` | No |
-| `docfx.json` | Only if absent | Yes |
-| `toc.yml` | Only if absent (or a new page's entry is appended) | Yes |
-| `index.md` | Only if absent | Yes |
-| `template\**` | Only if absent | Yes |
+| `docfx.json`, `locales.json`, `index.html` | Only if absent (English pass adds the `en-US` entries) | Yes |
+| `<lang>\toc.yml` | Only if absent (or a new page's entry is appended) | Yes |
+| `<lang>\index.md` | Only if absent | Yes |
+| `..\theme\**` | No | Only `app.css` |
 
 ---
 
@@ -434,10 +400,12 @@ adapted here to produce technical subsystem summaries instead of auditing XML do
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `docfx serve` shows file browser | `_site` path not specified | `docfx serve "...\_site" -p 9091` |
+| `docfx serve` shows file browser | `_site` path not specified | `docfx serve "$guide\_site" -p 9091` |
 | Port already in use | Another docfx preview running | Use a different `-p` port |
-| Logo not showing | Icon not in `template\ContentTemplate\public\` or wrong filename in `docfx.json` | Verify `_appLogoPath` matches the actual filename |
-| CSS not applied | `main.css` missing, or `template` array in `docfx.json` doesn't point locally | Since this file lives inside `guides\developer\en-US\`, the template path is `template/ContentTemplate` (no `../`) |
+| Logo not showing | Icon not in `guides\theme\public\` or wrong filename in `docfx.json` | Verify `_appLogoPath` is `public/<app-icon>.png` and the file exists |
+| CSS, selector or back link missing | `template` in `docfx.json` does not end with `../theme`, or `guides/theme/` is missing | `"template": ["default", "modern", "../theme"]`; create the theme (`skill-guides-common`) |
+| No locale selector, or `groups` ignored | docfx older than 2.82 | `dotnet tool update -g docfx` |
+| `InvalidFileLink` on a link | The link points into the other language folder | Link the page in the same language |
 | Page missing from nav | `.md` file exists under `internals\` but not in `toc.yml` | Add entry to `toc.yml` |
 | Build error on missing file | `toc.yml` references a page that doesn't exist yet | Create the file or remove the `toc.yml` entry |
 | Both this skill and `skill-aldoc` seem to apply | App type is ambiguous or was misdetected | Re-check `app.json` `idRanges` — AppSource/Global uses `skill-aldoc`, PTE uses this skill. Never run both against the same app. |

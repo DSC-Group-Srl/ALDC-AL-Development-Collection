@@ -179,7 +179,8 @@ phrase **"full-app bootstrap pass"**, `guide: functional | developer | customer`
 subagent writes what the PM approved, no more and no fewer pages. If round 1 left the internal
 guide incomplete, do not start round 2: report it.
 
-When the rounds return: build each Italian site (`docfx build`), run the customer guide's
+When the rounds return: build each guide (`docfx build guides/<guide>/docfx.json`, one site per
+guide, only the Italian group for now), run the customer guide's
 leak check, start a preview of each (`docfx serve`, the ports of `skill-guides-common`), set
 the guides to `draft` in the status file, and present:
 
@@ -219,7 +220,8 @@ English folders are disjoint):
   the `app.json` path and source folder, for a MAN the path of the Italian customer guide, and
   the note that it has no dialogue channel (ambiguities become `[DA CHIARIRE: ...]`).
 
-When they return, check each guide yourself: `docfx build` of both languages,
+When they return, check each guide yourself: `docfx build guides/<guide>/docfx.json` (one build,
+both languages; the `en-US` group and the English entry in `locales.json` are there),
 `check_guide_parity.py guides/<guide>` (`0 differences`), the leak check on the customer guide.
 Set each guide that passed to `final` in the status file.
 

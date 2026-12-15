@@ -136,7 +136,7 @@ truth for the structure. Fill every placeholder with real values and apply its `
   changes, for a Global app or a PTE that has a customer guide (`guides/customer/<lang>/`,
   `bc-dev:skill-customer-docfx`); **partner** — only when an event, public procedure or
   interface another extension can reach is added or changed, for a Global app
-  (`guides/developer/en-US/articles/`, `bc-dev:skill-aldoc`). Pages are written in Italian during the plan; English follows the
+  (`guides/developer/<lang>/articles/`, `bc-dev:skill-aldoc`). Pages are written in Italian during the plan; English follows the
   project manager's validation, outside the plan. Then the tutorials the pages
   need, and the Page Scripting recordings
   those tutorials need: scenario, start page (the role centre), what it must show, and who

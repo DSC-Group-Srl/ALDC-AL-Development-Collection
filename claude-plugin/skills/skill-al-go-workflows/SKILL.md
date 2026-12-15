@@ -263,6 +263,8 @@ permissions. Exceptions to the repository standard go to the BU Manager.
 | **Test Current / Next Minor / Next Major** (`Current.yaml`, `NextMinor.yaml`, `NextMajor.yaml`) | dispatch | Build + test against `////latest`, next minor, next major (`.github/Test *.settings.json`, `versioningStrategy: 15`). Use before a BC upgrade or when a customer moves version | safe to suggest |
 | **Create Online Dev. Environment** | dispatch | Creates/reuses a SaaS sandbox and publishes the apps | confirm |
 | **Create a new app / test app / performance test app**, **Add existing app or test app** | dispatch | AL-Go scaffolding. DSC templates already ship `app/`, `app-test/`, `app-performance/`, so these are rarely needed | confirm |
+| **Functional docs** (`FunctionalDocs.yaml`) — DSC-custom, both templates | PR touching `guides/functional/**` or `app-pagescripting/**`; `release: published`; `workflow_run` of ` Create release` (success); dispatch with optional `tag` | PR: bc-tutorial-kit checks capture markers, recordings and images (a signal, not a required check). Release: one `docfx build guides/<guide>/docfx.json` per guide (docfx 2.82 on .NET 10, both languages in one site) and the zip attached to the release, same paths as before (`functional-docs-<version>.zip`, one folder per language). Runner: `vars.FUNCTIONAL_DOCS_RUNNER`, default self-hosted. Never blocks a release: errors become warnings. Accepts the old per-language layout until every repo is migrated | dispatch: safe |
+| **Publish guides** (`PublishGuides.yaml`) — DSC-custom, **al-appsource only** | same triggers as Functional docs (release, ` Create release`, dispatch with optional `tag`) | Builds the customer and partner guides of the release tag (aldoc per language first for the partner guide) and uploads them over FTPS to `https://dsc-group.net/docs/<Folder>/customer/` and `/developer/`, each only when `guides/guides-status.json` says that guide is `final`. Never the internal guide; does nothing in a PTE. `<Folder>`: `guides/publish.json` `folder`, else `app.json` `name` without non-alphanumeric characters (`bc-dev:skill-guides-common` § *What is published*). Every step `continue-on-error`: never blocks a release | dispatch: confirm (it changes the public site) |
 | **Deploy Reference Documentation** | dispatch | ALDoc to GitHub Pages. DSC documentation is normally built with `skill-aldoc` / `skill-developer-docfx` | confirm |
 | **Update AL-Go System Files** (`UpdateGitHubGoSystemFiles.yaml`) | dispatch | Pulls a newer AL-Go from Microsoft and regenerates workflow YAMLs from settings | **run it in the template, not the app repo** (§5) |
 | **Template Sync** (`TemplateSync.yaml`) | cron Monday 05:00 UTC, dispatch | Opens a `[template-sync]` PR from `al-pte`/`al-appsource`. DSC-custom | review the PR like any other |
@@ -360,6 +362,8 @@ keys, because AL-Go ignores unknown ones without a warning.
   - `<env>_AuthContext` / `AuthContext`: Deploy / Publish To Environment
   - `AppSourceContext`: Publish To AppSource / deliver
   - `SIGNING_TOKEN_PASSWORD` plus vars `SIGNING_TOKEN_CONTAINER|CSP|CERTPATH`: signing
+  - `DSC_GUIDES_FTP_SERVER`, `DSC_GUIDES_FTP_USERNAME`, `DSC_GUIDES_FTP_PASSWORD` (org secrets)
+    plus org variable `DSC_GUIDES_BASE_URL` (`https://dsc-group.net/docs`): Publish guides
   To check whether one exists, the user runs **Troubleshooting** with `displayNameOfSecrets`.
 
 ## 7. Operating it from Claude Code
