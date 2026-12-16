@@ -31,7 +31,23 @@ printf 'rm -rf /\n' > "$ALDC_PYTHON_CACHE"
 got="$(PATH="$T/stub:/usr/bin:/bin" aldc_python)"
 [ "$got" = python3 ] && ok "a tampered cache is ignored" || bad "tampered cache: '$got'"
 
-rm -f "$T/stub/python3" "$ALDC_PYTHON_CACHE"
+printf '#!/bin/sh\necho "Python was not found" >&2\nexit 9\n' > "$T/stub/python3"
+printf '#!/bin/sh\nexit 0\n' > "$T/real/python"
+printf 'python3' > "$ALDC_PYTHON_CACHE"
+PATH="$T/stub:$T/real:/usr/bin:/bin" aldc_python_recheck
+[ ! -e "$ALDC_PYTHON_CACHE" ] && ok "recheck drops a cached name that is on PATH but does not run" || bad "stale cache kept"
+got="$(PATH="$T/stub:$T/real:/usr/bin:/bin" aldc_python)"
+[ "$got" = python ] && ok "after the recheck the working python is picked" || bad "picked '$got'"
+[ "$(cat "$ALDC_PYTHON_CACHE" 2>/dev/null)" = python ] && ok "and cached" || bad "not cached after recheck"
+
+PATH="$T/stub:$T/real:/usr/bin:/bin" aldc_python_recheck
+[ "$(cat "$ALDC_PYTHON_CACHE" 2>/dev/null)" = python ] && ok "recheck leaves a working cache alone" || bad "working cache dropped"
+
+rm -f "$ALDC_PYTHON_CACHE"
+PATH="$T/stub:$T/real:/usr/bin:/bin" aldc_python_recheck
+[ $? = 0 ] && [ ! -e "$ALDC_PYTHON_CACHE" ] && ok "recheck without a cache file does nothing and succeeds" || bad "recheck without cache"
+
+rm -f "$T/stub/python3" "$T/real/python" "$ALDC_PYTHON_CACHE"
 got="$(PATH="$T/stub:$T/real" aldc_python)"
 [ -z "$got" ] && ok "no python at all: prints nothing" || bad "expected nothing, got '$got'"
 

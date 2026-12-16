@@ -10,11 +10,19 @@
 # installing python where it can, and to give the human a clear, specific
 # nudge where it can't.
 #
+# A cached interpreter name that is on PATH but does not run (a Microsoft Store stub cached by an
+# older find-python.sh) is dropped first through aldc_python_recheck, so the lookup below picks a
+# working one; one python start per session.
+#
 # Run on SessionStart by tools/hooks/sessionstart.sh (hooks/hooks.json). Emits the Copilot hook output
 # contract on stdout, same shape as tools/al-cli/ensure-al-tool.sh and
 # tools/nodejs/ensure-npx.sh.
 set -euo pipefail
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../python/find-python.sh" 2>/dev/null || aldc_python() { echo python3 python py; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../python/find-python.sh" 2>/dev/null || {
+  aldc_python() { echo python3 python py; }
+  aldc_python_recheck() { :; }
+}
+aldc_python_recheck || true
 
 EVENT="${1:-SessionStart}"
 

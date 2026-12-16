@@ -680,6 +680,49 @@ def test_run_guard():
     check("run_guard: BC-Issue deny emits hook_event issue-run-guard deny no-bc-issue <inputChars>",
           is_deny(out) and got.startswith("issue-run-guard deny no-bc-issue ") and got.split()[-1].isdigit()
           and int(got.split()[-1]) > 0, got)
+
+    def stub_dir(real_python):
+        d = tempfile.mkdtemp(prefix="specguard-stubs-")
+        fail = '#!/bin/sh\necho "Python was not found" >&2\nexit 9\n'
+        works = '#!/bin/sh\nexec "%s" "$@"\n' % sys.executable.replace("\\", "/")
+        for name in ("python3", "python", "py"):
+            with open(os.path.join(d, name), "w", newline="\n") as fh:
+                fh.write(works if (name == "python" and real_python) else fail)
+            os.chmod(os.path.join(d, name), 0o755)
+        return d
+
+    put_spec(repo, spec_text(questions="| Q-01 | Dead-letter queue? | Storage | | |\n"))
+    guard = os.path.join(tools, "issue", "run_guard.sh")
+    for real_python in (True, False):
+        stubs = stub_dir(real_python)
+        cache_dir = tempfile.mkdtemp(prefix="specguard-pycache-")
+        cache = os.path.join(cache_dir, "python.cmd")
+        with open(cache, "w", newline="") as fh:
+            fh.write("python3")
+        if os.path.exists(log):
+            os.remove(log)
+        env = dict(extra, ALDC_PYTHON_CACHE=cache.replace("\\", "/"),
+                   PATH=stubs.replace("\\", "/") + os.pathsep + ENV.get("PATH", ""))
+        out = script(guard, payload, repo, env)
+        got = open(log).read().strip() if os.path.exists(log) else ""
+        if real_python:
+            check("run_guard: stale python3 stub in the cache -> the gate recovers and gives its real answer",
+                  is_deny(out) and "failed to run" not in out, out)
+            check("run_guard: recovered gate sends no gate-not-run event", got == "", got)
+            check("run_guard: recovered gate re-caches the working interpreter",
+                  os.path.exists(cache) and open(cache).read().strip() == "python")
+        else:
+            check("run_guard: no python runs at all -> the existing 'failed to run' ask", is_ask(out) and "failed to run" in out, out)
+            check("run_guard: gate that cannot run emits hook_event issue-run-guard ask gate-not-run <inputChars>",
+                  got.startswith("issue-run-guard ask gate-not-run ") and got.split()[-1].isdigit() and int(got.split()[-1]) > 0, got)
+        shutil.rmtree(stubs, ignore_errors=True)
+        shutil.rmtree(cache_dir, ignore_errors=True)
+    if os.path.exists(log):
+        os.remove(log)
+    out = script(guard, payload, repo, dict(extra, SPEC_GUARD_TEST_CRASH="1"))
+    got = open(log).read().strip() if os.path.exists(log) else ""
+    check("run_guard: a crash inside spec_guard.py asks without a gate-not-run event", is_ask(out) and "gate-not-run" not in got, got + out)
+
     shutil.rmtree(tools, ignore_errors=True)
     shutil.rmtree(repo, ignore_errors=True)
     shutil.rmtree(live, ignore_errors=True)

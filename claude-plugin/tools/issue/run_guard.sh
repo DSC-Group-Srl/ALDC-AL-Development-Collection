@@ -34,14 +34,25 @@
 # allow. Without python it is skipped. Kill switch: ALDC_SPEC_GUARD_DISABLE=1.
 # Self-test: python tools/spec-guard/test_spec_guard.py (also covers this script).
 #
+# A gate that cannot run (empty output, non-zero exit: typically a cached `python3` that is the
+# Microsoft Store stub) first drops a stale python cache (aldc_python_recheck), resolves python
+# again and, when another interpreter comes back, runs the gate once more with it. Only a gate
+# that still cannot run becomes the "failed to run" ask.
+#
 # Telemetry: the Issue deny emits hook_event issue-run-guard deny no-bc-issue <inputChars> (B5).
+# The "failed to run" ask emits hook_event issue-run-guard ask gate-not-run <inputChars>, in the
+# background, so it never delays or changes the answer (a crash inside spec_guard.py already
+# emits its own internal-error and is not counted again).
 #
 # Every other subagent, and anything outside an AL workspace, passes untouched.
 # Contract: decision JSON on stdout, exit 0; allowed -> prints nothing. Bash, python for the spec gate.
 # Kill switch: ALDC_ISSUE_RUN_GUARD_DISABLE=1 (whole guard). Self-test: tools/hooks/test_dispatchers.sh.
 
 set -uo pipefail
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../python/find-python.sh" 2>/dev/null || aldc_python() { echo python3 python py; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../python/find-python.sh" 2>/dev/null || {
+  aldc_python() { echo python3 python py; }
+  aldc_python_recheck() { :; }
+}
 [ "${ALDC_ISSUE_RUN_GUARD_DISABLE:-}" = "1" ] && exit 0
 
 INPUT="$(cat 2>/dev/null || true)"
@@ -58,6 +69,9 @@ if [ ! -f "app.json" ] && ! find . -maxdepth 2 -iname "app.json" -print -quit 2>
   exit 0
 fi
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || echo .)"
+hook_event() { :; }
+. "$here/../metrics/hook_event.sh" >/dev/null 2>&1 || true
 gate_ctx=""
 allow() { [ -n "$gate_ctx" ] && printf '%s\n' "$gate_ctx"; exit 0; }
 sg="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../spec-guard/spec_guard.py"
@@ -66,6 +80,14 @@ if [ "${ALDC_SPEC_GUARD_DISABLE:-}" != "1" ] && [ -f "$sg" ]; then
     command -v "$c" >/dev/null 2>&1 || continue
     gate="$(printf '%s' "$INPUT" | "$c" "$sg" gate --plugin bc 2>/dev/null)"; rc=$?
     if [ -z "$gate" ] && [ "$rc" -ne 0 ]; then
+      aldc_python_recheck 2>/dev/null || true
+      c2="$(aldc_python | head -1)"
+      if [ -n "$c2" ] && [ "$c2" != "$c" ] && command -v "$c2" >/dev/null 2>&1; then
+        gate="$(printf '%s' "$INPUT" | "$c2" "$sg" gate --plugin bc 2>/dev/null)"; rc=$?
+      fi
+    fi
+    if [ -z "$gate" ] && [ "$rc" -ne 0 ]; then
+      hook_event issue-run-guard ask gate-not-run "${#INPUT}" >/dev/null 2>&1 || true
       gate='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"ALDC spec gate: the spec check failed to run, so the spec was not checked. Decide whether the launch may go ahead."}}'
     fi
     case "$gate" in
@@ -80,7 +102,6 @@ case "${sub##*:}" in
 esac
 
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || echo .)"
 PY=""
 # Only an interpreter that runs: on Windows `python3` is often the Microsoft Store stub, which
 # exists on PATH and fails every call - the link would then be lost without a word.
@@ -129,8 +150,6 @@ if [ -n "$branch" ]; then
   done < <(find . -maxdepth 5 -path '*/requirements/in-progress/*' -name '*.spec.md' 2>/dev/null)
 fi
 
-hook_event() { :; }
-. "$here/../metrics/hook_event.sh" >/dev/null 2>&1 || true
 hook_event issue-run-guard deny no-bc-issue "${#INPUT}" >/dev/null 2>&1 || true
 printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' \
   "ALDC Issue: a conductor run starts only after the user has said which Business Central Issue it belongs to, and nobody has asked yet. Now work out the likely Issue first with bc-dev:skill-bc-issue -- the repository's customer property plus the open Issues assigned to this developer (tools/issue/whoami.sh gives the company e-mail of the gh account, List_Employees maps it to the employee) -- then PROPOSE it with AskUserQuestion: 'Is this the Business Central Issue for this work?' with your best match first, up to two other candidates, 'No Issue for this work', and the free-text answer for another number. Never link without the user's yes; an Issue with no estimate is normal. If the businesscentral connection is not signed in, ask for the number directly with the same 'No Issue' option. Then record the answer where the scripts read it: the spec header line '**BC Issue:** <number> (<reference>)' or '**BC Issue:** none' (when the requirement has a spec), and 'BC Issue: <number|none>' in the brief you pass to al-conductor. When the answer is 'No Issue', also record it: python <bc-dev plugin>/tools/metrics/emit.py AldcIssue issueNo=none source=user (a brief that only says 'BC Issue: none' is not enough). Launch al-conductor again after that. Do not guess a number and do not write 'none' without asking."
