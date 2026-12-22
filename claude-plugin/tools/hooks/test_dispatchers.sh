@@ -87,10 +87,10 @@ fix() {
 echo "=== pretooluse.sh: real guards ==="
 pre "conductor-guard deny (al-conductor writes .al)" DENY \
   '{"session_id":"s1","agent_type":"al-conductor","agent_id":"x","tool_name":"Write","tool_input":{"file_path":"C:\\app\\src\\A.Codeunit.al","content":"x"}}' \
-  "al-conductor is an orchestrator"
+  "al-conductor coordina soltanto"
 pre "main-thread-guard deny (main thread writes .al)" DENY \
   '{"session_id":"s2","tool_name":"Write","tool_input":{"file_path":"C:\\app\\src\\A.Codeunit.al","content":"x"}}' \
-  "the main thread does not write .al files"
+  "il thread principale non scrive file .al"
 pre "main-thread-guard fast path stays silent" SILENT \
   '{"session_id":"s3","tool_name":"Edit","tool_input":{"file_path":"/a/b.al","old_string":"Caption = '\''Tpyo'\'';","new_string":"Caption = '\''Typo'\'';"}}'
 CG_JSON='{"session_id":"s9","agent_type":"bc-dev:al-developer","agent_id":"z","tool_name":"Edit","tool_input":{"file_path":"/a/b.al","old_string":"X := 1;","new_string":"// set X\nX := 2;"}}'
@@ -104,10 +104,10 @@ else
 fi
 pre "comment-guard: an edit that only adds a comment is denied once, nothing to retry" DENY \
   '{"session_id":"s9","agent_type":"bc-dev:al-developer","agent_id":"z","tool_name":"Edit","tool_input":{"file_path":"/a/b.al","old_string":"X := 1;","new_string":"// set X\nX := 1;"}}' \
-  "only added a forbidden comment"
+  "aggiungeva solo un commento vietato"
 pre "conductor-guard matches the plugin-prefixed agent type" DENY \
   '{"session_id":"s1b","agent_type":"bc-dev:al-conductor","agent_id":"x","tool_name":"Write","tool_input":{"file_path":"C:\\app\\src\\A.Codeunit.al","content":"x"}}' \
-  "al-conductor is an orchestrator"
+  "al-conductor coordina soltanto"
 pre "subagent Edit of .al is allowed" SILENT \
   '{"session_id":"s4","agent_type":"bc-dev:al-developer","agent_id":"y","tool_name":"Edit","tool_input":{"file_path":"/a/b.al","old_string":"a","new_string":"b"}}'
 pre "main thread Write of .md is allowed" SILENT \
@@ -151,16 +151,16 @@ bc() { printf '{"session_id":"bc1","tool_name":"%s%s","tool_input":%s}' "$BCT" "
 pre "bc search allowed (silent)" SILENT "$(bc bc_actions_search '{"SearchText":"issue","SearchMode":"keyword","ActionType":["List"]}')"
 pre "bc describe allowed (silent)" SILENT "$(bc bc_actions_describe '{"ActionName":"Create_Issue_PAG75105"}')"
 pre "bc invoke List_ allowed (silent)" SILENT "$(bc bc_actions_invoke '{"ActionName":"List_Issues_PAG75105","RequestParameters":"{\\"top\\":5}"}')"
-pre "bc invoke Create_ denied" DENY "$(bc bc_actions_invoke '{"ActionName":"Create_Issue_PAG75105","RequestParameters":"{}"}')" "never writes"
-pre "bc invoke Modify_ denied" DENY "$(bc bc_actions_invoke '{"ActionName":"Modify_Issue_PAG75105","RequestParameters":"{}"}')" "never writes"
-pre "bc invoke bound action denied" DENY "$(bc bc_actions_invoke '{"ActionName":"Post_SalesInvoice_PAG30012","RequestParameters":"{}"}')" "never writes"
-pre "bc invoke without an action name denied" DENY "$(bc bc_actions_invoke '{"RequestParameters":"{}"}')" "never writes"
-pre "bc invoke List_ only in the parameters denied" DENY "$(bc bc_actions_invoke '{"RequestParameters":"{\\"x\\":\\"List_Issues\\"}","ActionName":"Delete_Issue_PAG75105"}')" "never writes"
-pre "bc unknown tool denied" DENY "$(bc bc_actions_execute '{}')" "not one bc-dev uses"
+pre "bc invoke Create_ denied" DENY "$(bc bc_actions_invoke '{"ActionName":"Create_Issue_PAG75105","RequestParameters":"{}"}')" "non ci scrive mai"
+pre "bc invoke Modify_ denied" DENY "$(bc bc_actions_invoke '{"ActionName":"Modify_Issue_PAG75105","RequestParameters":"{}"}')" "non ci scrive mai"
+pre "bc invoke bound action denied" DENY "$(bc bc_actions_invoke '{"ActionName":"Post_SalesInvoice_PAG30012","RequestParameters":"{}"}')" "non ci scrive mai"
+pre "bc invoke without an action name denied" DENY "$(bc bc_actions_invoke '{"RequestParameters":"{}"}')" "non ci scrive mai"
+pre "bc invoke List_ only in the parameters denied" DENY "$(bc bc_actions_invoke '{"RequestParameters":"{\\"x\\":\\"List_Issues\\"}","ActionName":"Delete_Issue_PAG75105"}')" "non ci scrive mai"
+pre "bc unknown tool denied" DENY "$(bc bc_actions_execute '{}')" "non è tra quelli che bc-dev usa"
 pre "bc notes and files are List_ actions (silent)" SILENT "$(bc bc_actions_invoke '{"ActionName":"List_MarkdownNotes_PAG75113","RequestParameters":"{}"}')"
-pre "bc claim a product range -> ask" ASK "$(bc bc_actions_invoke '{"ActionName":"Create_ProductRangeClaim_PAG75115","RequestParameters":"{\\"idsNeeded\\":50}"}')" "not idempotent"
-pre "bc free a product range denied" DENY "$(bc bc_actions_invoke '{"ActionName":"MarkAsFree_ProductRanges_PAG75114","RequestParameters":"{}"}')" "never writes"
-pre "bc claim only in the parameters denied" DENY "$(bc bc_actions_invoke '{"RequestParameters":"{\\"x\\":\\"Create_ProductRangeClaim_PAG75115\\"}","ActionName":"Create_Issue_PAG75105"}')" "never writes"
+pre "bc claim a product range -> ask" ASK "$(bc bc_actions_invoke '{"ActionName":"Create_ProductRangeClaim_PAG75115","RequestParameters":"{\\"idsNeeded\\":50}"}')" "approva una volta sola"
+pre "bc free a product range denied" DENY "$(bc bc_actions_invoke '{"ActionName":"MarkAsFree_ProductRanges_PAG75114","RequestParameters":"{}"}')" "non ci scrive mai"
+pre "bc claim only in the parameters denied" DENY "$(bc bc_actions_invoke '{"RequestParameters":"{\\"x\\":\\"Create_ProductRangeClaim_PAG75115\\"}","ActionName":"Create_Issue_PAG75105"}')" "non ci scrive mai"
 pre "dsc-timesheet's own BC connection is not touched" SILENT \
   '{"session_id":"bc1","tool_name":"mcp__plugin_dsc-timesheet_businesscentral__bc_actions_invoke","tool_input":{"ActionName":"Create_TimesheetLineRequest_PAG52089","RequestParameters":"{}"}}'
 out="$(bc bc_actions_invoke '{"ActionName":"Create_Issue_PAG75105","RequestParameters":"{}"}' | ALDC_BC_GUARD_DISABLE=1 bash "$PRE")"
@@ -178,7 +178,7 @@ task() { printf '{"session_id":"%s","tool_name":"%s","tool_input":{"subagent_typ
 rg() { local back="$PWD"; cd "$RG" && ALDC_SPEC_GUARD_DISABLE=1 pre "$@"; cd "$back"; }
 rm -f "$RGSPEC"
 rg "conductor without an Issue anywhere: denied, told to ask" DENY "$(task Task bc-dev:al-conductor 'Run the plan for 0042-ddt')" "AskUserQuestion"
-rg "bare al-conductor via the Agent tool: denied too" DENY "$(task Agent al-conductor 'Run the plan')" "Business Central Issue"
+rg "bare al-conductor via the Agent tool: denied too" DENY "$(task Agent al-conductor 'Run the plan')" "Issue di Business Central"
 RGSID=rg-session-1
 rg "brief names the Issue: allowed" SILENT "$(task Task bc-dev:al-conductor 'Run 0042-ddt. BC Issue: 4821 (IL-2026-118)')"
 [ "$(cat "$ALDC_LIVE_DIR/rg-session-1.issue" 2>/dev/null)" = 4821 ] && ok "brief number is recorded for the session"   || { [ -z "$PY" ] && ok "brief number recorded (skipped: no python)" || bad "brief number not recorded for the session"; }
@@ -214,23 +214,23 @@ FD=mcp__plugin_bc-dev_freshdesk__
 fd() { printf '{"session_id":"%s","tool_name":"%s%s","tool_input":%s}' "$1" "$FD" "$2" "$3"; }
 pre "freshdesk fetchTicket allowed (silent)" SILENT "$(fd fd1 fetchTicket '{"ticket_id":48213}')"
 pre "freshdesk fetchSolutionArticle allowed (silent)" SILENT "$(fd fd1 fetchSolutionArticle '{"id":7}')"
-pre "freshdesk replyTicket denied" DENY "$(fd fd2 replyTicket '{"ticket_id":48213,"body":"Hi"}')" "emails the customer"
-pre "freshdesk list tool denied" DENY "$(fd fd2 listTickets '{}')" "list/search"
-pre "freshdesk search tool denied" DENY "$(fd fd2 searchContacts '{"term":"x"}')" "list/search"
-pre "freshdesk updateTicket denied" DENY "$(fd fd2 updateTicket '{"ticket_id":1,"status":5}')" "customer-facing"
+pre "freshdesk replyTicket denied" DENY "$(fd fd2 replyTicket '{"ticket_id":48213,"body":"Hi"}')" "manda una email al cliente"
+pre "freshdesk list tool denied" DENY "$(fd fd2 listTickets '{}')" "elenco/ricerca"
+pre "freshdesk search tool denied" DENY "$(fd fd2 searchContacts '{"term":"x"}')" "elenco/ricerca"
+pre "freshdesk updateTicket denied" DENY "$(fd fd2 updateTicket '{"ticket_id":1,"status":5}')" "visibili al cliente"
 [ -f "$T/freshdesk/session-fd2" ] && bad "allowlist denies were counted" || ok "allowlist denies do not count"
-pre "freshdesk createTicketNote private:true -> ask" ASK "$(fd fd3 createTicketNote '{"ticket_id":1,"body":"x","private":true}')" "PRIVATE"
-pre "freshdesk createTicketNote without private -> ask + must be private" ASK "$(fd fd3 createTicketNote '{"ticket_id":1,"body":"x"}')" "must be private"
-pre "freshdesk createTicketNote private:false -> ask, made private" ASK "$(fd fd3 createTicketNote '{"ticket_id":1,"body":"x","private":false}')" "the guard set it to true"
+pre "freshdesk createTicketNote private:true -> ask" ASK "$(fd fd3 createTicketNote '{"ticket_id":1,"body":"x","private":true}')" "PRIVATA"
+pre "freshdesk createTicketNote without private -> ask + must be private" ASK "$(fd fd3 createTicketNote '{"ticket_id":1,"body":"x"}')" "deve essere privata"
+pre "freshdesk createTicketNote private:false -> ask, made private" ASK "$(fd fd3 createTicketNote '{"ticket_id":1,"body":"x","private":false}')" "il guard lo ha impostato a true"
 out="$(fd fd3 createTicketNote '{"ticket_id":1,"body":"x","private":false}' | bash "$PRE")"
 [ "$(json_get "$out" hookSpecificOutput.updatedInput.private 2>/dev/null)" = true ] && ok "freshdesk private:false -> updatedInput.private=true" \
   || bad "freshdesk private fix (got: ${out:0:200})"
 pre "freshdesk escaped private:false inside the body is not a field" ASK   "$(fd fd3b createTicketNote '{"ticket_id":1,"body":"say \"private\": false","private":true}')"
 for i in 3 4; do pre "freshdesk call $i of 4 allowed" SILENT "$(fd fd1 fetchTicketConversations '{"ticket_id":48213}')"; done
-pre "freshdesk 5th call in a session denied" DENY "$(fd fd1 fetchTicket '{"ticket_id":48213}')" "4 of 4"
+pre "freshdesk 5th call in a session denied" DENY "$(fd fd1 fetchTicket '{"ticket_id":48213}')" "4 di 4"
 [ "$(cat "$T/freshdesk/session-fd1" 2>/dev/null)" = 4 ] && ok "denied 5th call not counted (counter stays 4)"   || bad "counter after 5th call = '$(cat "$T/freshdesk/session-fd1" 2>/dev/null)'"
 pre "freshdesk other session has its own budget" SILENT "$(fd fd9 fetchTicket '{"ticket_id":1}')"
-ALDC_FRESHDESK_SESSION_LIMIT=1 pre "freshdesk limit override (ALDC_FRESHDESK_SESSION_LIMIT=1)" DENY   "$(fd fd9 fetchTicket '{"ticket_id":1}')" "1 of 1"
+ALDC_FRESHDESK_SESSION_LIMIT=1 pre "freshdesk limit override (ALDC_FRESHDESK_SESSION_LIMIT=1)" DENY   "$(fd fd9 fetchTicket '{"ticket_id":1}')" "1 di 1"
 ALDC_FRESHDESK_GUARD_DISABLE=1 pre "freshdesk kill switch -> silent even for replyTicket" SILENT   "$(fd fd2 replyTicket '{"ticket_id":1,"body":"Hi"}')"
 touch -d '10 days ago' "$T/freshdesk/session-old" 2>/dev/null || touch -t 202001010000 "$T/freshdesk/session-old"
 pre "freshdesk first call of a new session" SILENT "$(fd fd10 fetchTicket '{"ticket_id":1}')"
@@ -410,7 +410,7 @@ fi
 pre "wait guard: a plain git status is silent" SILENT "$(shellcall Bash 'git status')"
 export DSC_WAIT_GUARD_DIR="$WGA"
 pre "wait guard denies a Monitor while a wait is armed" DENY \
-  '{"hook_event_name":"PreToolUse","session_id":"wg1","tool_name":"Monitor","tool_input":{}}' "wasted turn"
+  '{"hook_event_name":"PreToolUse","session_id":"wg1","tool_name":"Monitor","tool_input":{}}' "turno sprecato"
 WGO="$T/wait-guard-other"; mkdir -p "$WGO"
 printf '{"armed_at": %s, "prompt_id": ""}' "$(date +%s)" > "$WGO/someone-else.json"
 export DSC_WAIT_GUARD_DIR="$WGO"

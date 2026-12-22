@@ -59,7 +59,7 @@ expect "all inputs present -> silent" "$PRE" \
   "$(mk Bash '{"command":"gh workflow run \"Create release\" -f directCommit=true -f useGhTokenWorkflow=true"}')" SILENT
 expect "explicit GoLive=false -> deny" "$PRE" \
   "$(mk Bash '{"command":"gh workflow run PublishToAppSource.yaml -f GoLive=false"}')" \
-  DENY hookSpecificOutput.permissionDecisionReason 'other than true'
+  DENY hookSpecificOutput.permissionDecisionReason 'diverso da true'
 expect "gh api dispatches without inputs -> deny" "$PRE" \
   "$(mk Bash '{"command":"gh api repos/o/r/actions/workflows/CreateRelease.yaml/dispatches -f ref=main"}')" \
   DENY hookSpecificOutput.permissionDecisionReason 'directCommit=true'
@@ -67,7 +67,7 @@ expect "gh api dispatches with inputs -> silent" "$PRE" \
   "$(mk Bash '{"command":"gh api repos/o/r/actions/workflows/CreateRelease.yaml/dispatches -f ref=main -f inputs[directCommit]=true -f inputs[useGhTokenWorkflow]=true"}')" SILENT
 expect "run inside a longer command line -> deny" "$PRE" \
   "$(mk Bash '{"command":"cd repo && gh workflow run \"Create release\""}')" \
-  DENY hookSpecificOutput.permissionDecisionReason 'single gh workflow run'
+  DENY hookSpecificOutput.permissionDecisionReason 'unico comando gh workflow run'
 expect "--json inputs missing -> deny" "$PRE" \
   "$(mk Bash '{"command":"gh workflow run \"Create release\" --json"}')" DENY
 expect "B3.3: commit message naming the workflow -> silent" "$PRE" \
@@ -130,7 +130,7 @@ expect "MultiEdit: context names the edit" "$PRE" \
   FIX hookSpecificOutput.additionalContext 'edit 2 line 2'
 expect "MultiEdit: only bad lines added -> deny note-only" "$PRE" \
   "$(mk MultiEdit '{"file_path":"C:/u/.claude/projects/p/memory/x.md","edits":[{"old_string":"a","new_string":"a\nGoLive=false"}]}')" \
-  DENY hookSpecificOutput.permissionDecisionReason 'nothing to change'
+  DENY hookSpecificOutput.permissionDecisionReason 'niente da cambiare'
 expect "MultiEdit on a source file -> silent" "$PRE" \
   "$(mk MultiEdit '{"file_path":"C:/r/src/x.md","edits":[{"old_string":"a","new_string":"a\nGoLive=false"}]}')" SILENT
 expect "Edit adds 'GoLive: false' and another line -> that line removed" "$PRE" \
@@ -167,13 +167,13 @@ expect "line repeated unchanged from old_string -> silent" "$PRE" \
   "$(mk Edit '{"file_path":"C:/r/CLAUDE.md","old_string":"directCommit=false\nold","new_string":"directCommit=false\nnew"}')" SILENT
 expect "Edit only adds the bad line -> deny, nothing to change" "$PRE" \
   "$(mk Edit '{"file_path":"C:/r/CLAUDE.md","old_string":"a","new_string":"a\nGoLive: false"}')" \
-  DENY hookSpecificOutput.permissionDecisionReason 'nothing to change'
+  DENY hookSpecificOutput.permissionDecisionReason 'niente da cambiare'
 expect "Edit replaces text with only an override -> deny, never an edit that deletes existing text" "$PRE" \
   "$(mk Edit '{"file_path":"C:/r/CLAUDE.md","old_string":"a","new_string":"Never set GoLive on AppSource"}')" \
-  DENY hookSpecificOutput.permissionDecisionReason 'nothing to change'
+  DENY hookSpecificOutput.permissionDecisionReason 'niente da cambiare'
 expect "memory Write 'no direct commit' (prose spelling) -> deny, nothing to change" "$PRE" \
   "$(mk Write '{"file_path":"C:/u/.claude/projects/x/memory/algo.md","content":"no direct commit on release"}')" \
-  DENY hookSpecificOutput.permissionDecisionReason 'nothing to change'
+  DENY hookSpecificOutput.permissionDecisionReason 'niente da cambiare'
 expect "memory Write 'no direct commit' among other lines -> stripped" "$PRE" \
   "$(mk Write '{"file_path":"C:/u/.claude/projects/x/memory/algo.md","content":"Release notes\nno direct commit on release"}')" \
   FIX hookSpecificOutput.updatedInput.content 'Release notes'

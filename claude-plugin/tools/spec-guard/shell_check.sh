@@ -24,6 +24,6 @@ for c in $(aldc_python); do
   exit 0
 done
 if printf '%s' "$INPUT" | grep -qiE '>|\btee\b|\bsed\b.*-i|Out-File|Set-Content|Add-Content|\bcp\b|\bmv\b|Copy-Item|Move-Item'; then
-  printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"ALDC spec guard: answers.jsonl is written only by the AskUserQuestion answers hook. Ask the user with AskUserQuestion instead; reading the file is fine."}}'
+  printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"ALDC spec guard: answers.jsonl viene scritto solo in automatico, dalle risposte ad AskUserQuestion. Fai la domanda con AskUserQuestion; leggere il file va bene."}}'
 fi
 exit 0

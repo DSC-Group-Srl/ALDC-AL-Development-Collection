@@ -120,4 +120,4 @@ hook_event() { :; }
 tin="${INPUT#*\"tool_input\"}"; [ "$tin" = "$INPUT" ] && tin=""
 hook_event main-thread-guard deny code-edit "${#tin}" >/dev/null 2>&1 || true
 
-printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Denied: the main thread does not write .al files. Delegate with Task to al-developer; describe the change, do not paste the code into the brief."}}'
+printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Bloccato: il thread principale non scrive file .al. Delega con Task ad al-developer; descrivi la modifica, non incollare il codice nel brief."}}'

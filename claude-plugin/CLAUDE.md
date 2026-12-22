@@ -220,6 +220,11 @@ event and matcher. Self-test: `bash tools/hooks/test_dispatchers.sh`.
 
 ## Guards that fix the call
 
+**Hook text the user sees is in Italian.** Every `permissionDecisionReason` (ask and deny) and any
+`systemMessage` is written in Italian, simple words, with commands, paths, tool names and spec headings
+left as they are: Claude Code shows it to the developer. `additionalContext` is read by the agent only
+and stays in English; the voice hook tells the agent to relay it in Italian. Tests check the Italian text.
+
 | Guard | Fixes | Still denies or asks |
 |---|---|---|
 | read-guard | whole Read of a repo source file over 350 lines → lines 1-350 + tree-sitter outline; bare `cat`/`type`/`Get-Content` → first 350 lines | never |

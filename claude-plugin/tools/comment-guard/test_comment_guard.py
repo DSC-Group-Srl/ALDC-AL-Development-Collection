@@ -325,19 +325,19 @@ class ChangedRows(unittest.TestCase):
     def test_row6_edit_that_only_adds_a_comment_is_denied_once(self):
         spec = self.edit("A.al", "procedure A()\nbegin\n    X := 1;\nend;\n",
                          "    X := 1;", "    // set X\n    X := 1;")
-        self.assert_denied(spec, "nothing to change. Do not retry it.")
+        self.assert_denied(spec, "non resta niente da cambiare. Non riprovare.")
 
     def test_row6_write_that_only_adds_a_comment_is_denied(self):
         existing = "procedure A()\nbegin\n    X := 1;\nend;\n"
         spec = self.write("A.al", existing.replace("begin\n", "begin\n    // note\n"), existing)
-        self.assert_denied(spec, "only added a forbidden comment")
+        self.assert_denied(spec, "aggiungeva solo un commento vietato")
 
     def test_row6_notice_counts_lines_from_the_file(self):
         content = "".join(f"    L{i} := {i};\n" for i in range(1, 21))
         spec = self.edit("A.al", content, "    L15 := 15;\n", "    L15 := 16;\n    // why\n")
-        self.assertIn("line 16: // why", spec["additionalContext"])
+        self.assertIn("riga 16: // why", spec["additionalContext"])
         spec = self.write("B.al", "X := 1;\nY := 2; // two\n")
-        self.assertIn("line 2: // two", spec["additionalContext"])
+        self.assertIn("riga 2: // two", spec["additionalContext"])
 
     def test_row7_comment_above_a_commit_outside_the_fragment_is_kept(self):
         content = "    Rec.Modify();\n    Commit();\n"
@@ -385,7 +385,7 @@ class ChangedRows(unittest.TestCase):
     def test_row8_cal_property_comment_line_keeps_the_deny(self):
         spec = self.edit("CU50000.txt", CAL_OBJECT, "    Description=Totals;\n",
                          "    // calcola i totali\n    Description=Totali;\n")
-        self.assert_denied(spec, "property area")
+        self.assert_denied(spec, "area proprietà")
 
     def test_cal_double_slash_in_property_value_is_text(self):
         for old, new in (
@@ -422,7 +422,7 @@ class FixRound(unittest.TestCase):
         spec = self.edit("Page.razor", page, "        a = 1;\n    }",
                          "        a = 2; // bump\n    }")
         self.assertEqual(spec["updatedInput"]["new_string"], "        a = 2;\n    }")
-        self.assertIn("line 6: // bump", spec["additionalContext"])
+        self.assertIn("riga 6: // bump", spec["additionalContext"])
 
     def test_crlf_new_string_keeps_its_own_line_endings(self):
         spec = self.edit("A.al", self.crlf("procedure A()\nbegin\n    X := 1;\nend;\n"),
@@ -432,7 +432,7 @@ class FixRound(unittest.TestCase):
     def test_crlf_al_only_comment_is_denied(self):
         spec = self.edit("A.al", self.crlf("procedure A()\nbegin\n    X := 1;\nend;\n"),
                          "begin\n    X := 1;", "begin\n    // why\n    X := 1;")
-        self.assert_denied(spec, "nothing to change")
+        self.assert_denied(spec, "niente da cambiare")
 
     def test_crlf_cal_txt_fragment_with_and_without_header(self):
         content = self.crlf(CAL_OBJECT)
@@ -441,7 +441,7 @@ class FixRound(unittest.TestCase):
         self.assertEqual(spec["updatedInput"]["new_string"], "    BEGIN\n      Total := 2;\n")
         spec = self.edit("CU50000.txt", content, "OBJECT Codeunit 50000 Totals\n{\n",
                          "OBJECT Codeunit 50000 Totals\n{\n  // nuovo oggetto\n")
-        self.assert_denied(spec, "property area")
+        self.assert_denied(spec, "area proprietà")
 
     def test_crlf_cal_procedure_fragment_is_stripped_not_denied(self):
         spec = self.edit("CU50000.cal", self.crlf(CAL_OBJECT), "      Total := 1;\n",
@@ -483,14 +483,14 @@ class FixRound(unittest.TestCase):
     def test_multiedit_only_comments_is_denied(self):
         edits = [{"old_string": "X := 1;", "new_string": "X := 1; // one"}]
         spec = self.edit("A.al", "X := 1;\n", None, None, tool="MultiEdit", edits=edits)
-        self.assert_denied(spec, "nothing to change")
+        self.assert_denied(spec, "niente da cambiare")
 
     def test_multiedit_cal_property_comment_is_denied(self):
         edits = [{"old_string": "      Total := 1;\n", "new_string": "      Total := 2;\n"},
                  {"old_string": "    Description=Totals;\n",
                   "new_string": "    // perche'\n    Description=Totals;\n"}]
         spec = self.edit("CU50000.txt", CAL_OBJECT, None, None, tool="MultiEdit", edits=edits)
-        self.assert_denied(spec, "property area")
+        self.assert_denied(spec, "area proprietà")
 
     def test_row8_cal_marker_block_and_documentation_trigger(self):
         body = (
@@ -633,8 +633,8 @@ class FixRound2(unittest.TestCase):
         edits = [{"old_string": "A := 1;", "new_string": "A := 3; // keep"},
                  {"old_string": "A := 3; // keep\nZZZ", "new_string": "Q"}]
         spec = self.edit("A.al", "A := 1;\nB := 1;\n", None, None, tool="MultiEdit", edits=edits)
-        self.assert_denied(spec, "edit 2")
-        self.assertIn("edit 1", spec["permissionDecisionReason"])
+        self.assert_denied(spec, "modifica 2")
+        self.assertIn("modifica 1", spec["permissionDecisionReason"])
 
     def test_safety_net_rejects_uncertain_cuts(self):
         old_lexer_spans = (
@@ -650,10 +650,10 @@ class FixRound2(unittest.TestCase):
                                  text)
         long_block = "x = 1; /* start\n" + "line\n" * 25 + "*/\ny = 2;\n"
         spec = self.edit("a.js", "x = 1;\ny = 2;\n", "x = 1;\ny = 2;\n", long_block)
-        self.assert_denied(spec, "could not remove them safely")
+        self.assert_denied(spec, "non ha potuto toglierli in sicurezza")
         page = "<script>\nvar re = /\"/; // note\n</script>\n"
         spec = self.edit("Page.razor", "<p>x</p>\n", "<p>x</p>\n", "<p>x</p>\n" + page)
-        self.assert_denied(spec, "still open")
+        self.assert_denied(spec, "ancora aperta")
 
 
 if __name__ == "__main__":

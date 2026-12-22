@@ -74,16 +74,16 @@ QUIET_CONTEXT = (
     "timeout 540 bash -c 'until <done check>; do sleep 10; done' (tool timeout 600000)."
 )
 ARMED_REASON = (
-    "A command of yours is running in the background, so this check is a wasted turn. If its "
-    "tool result said you will be notified when it completes, end your turn now with no tool "
-    "call. Only if it said the command is terminated at your final response, or that you must "
-    "wait before you reply, wait once with a time limit: "
-    "timeout 540 bash -c 'until <done check>; do sleep 10; done' (tool timeout 600000)."
+    "Un tuo comando sta già girando in background: questo controllo è un turno sprecato. Se il "
+    "risultato del tool diceva che verrai avvisato alla fine, chiudi ora il turno senza altre "
+    "chiamate. Solo se diceva che il comando viene interrotto alla tua risposta finale, o che devi "
+    "aspettare prima di rispondere, aspetta una volta sola con un limite di tempo: "
+    "timeout 540 bash -c 'until <done check>; do sleep 10; done' (timeout del tool 600000)."
 )
 UNBOUNDED_REASON = (
-    "This wait has no time limit and would hang forever if the condition never comes. Give it "
-    "one: timeout 540 bash -c '<your loop>' (tool timeout 600000). A timeout then tells you it "
-    "is stuck."
+    "Questa attesa non ha un limite di tempo: se la condizione non arriva resta bloccata per "
+    "sempre. Mettine uno: timeout 540 bash -c '<your loop>' (timeout del tool 600000). Se scade, "
+    "sai che qualcosa è fermo."
 )
 WRAP_CONTEXT = (
     "The wait loop of this command was wrapped in timeout 540 bash -c '<loop>' (the tool max is "
@@ -95,9 +95,10 @@ WRAP_WHOLE_CONTEXT = (
     "inside no longer carry over to later commands."
 )
 PS_UNBOUNDED_REASON = (
-    "This wait has no time limit and would hang forever if the condition never comes. Give it "
-    "a deadline in the loop condition; a wait that ends at its deadline tells you it is stuck. "
-    "Example: $deadline = (Get-Date).AddMinutes(9); while (-not (Test-Path done.txt) -and "
+    "Questa attesa non ha un limite di tempo: se la condizione non arriva resta bloccata per "
+    "sempre. Metti una scadenza nella condizione del ciclo: se l'attesa finisce per scadenza, sai "
+    "che qualcosa è fermo. "
+    "Esempio: $deadline = (Get-Date).AddMinutes(9); while (-not (Test-Path done.txt) -and "
     "(Get-Date) -lt $deadline) { Start-Sleep -Seconds 10 }"
 )
 RULE_ARMED = "armed-wait"

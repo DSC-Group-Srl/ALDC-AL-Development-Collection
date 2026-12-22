@@ -24,7 +24,7 @@ out="$(note a '{"ticket_id":1,"body":"say \"hi\"","private":false}')"
 [ "$(get "$out" hookSpecificOutput.updatedInput.private)" = true ] && ok "private:false -> updatedInput.private true" || bad "updatedInput.private (${out:0:200})"
 [ "$(get "$out" hookSpecificOutput.updatedInput.body)" = 'say "hi"' ] && ok "rest of the input kept" || bad "body kept"
 get "$out" hookSpecificOutput.additionalContext | grep -q "set private to true" && ok "context says it was made private" || bad "context"
-get "$out" hookSpecificOutput.permissionDecisionReason | grep -q "must be private" && ok "reason still says must be private" || bad "reason"
+get "$out" hookSpecificOutput.permissionDecisionReason | grep -q "deve essere privata" && ok "reason still says must be private" || bad "reason"
 
 out="$(note a '{"ticket_id":1,"body":"x"}')"
 [ "$(get "$out" hookSpecificOutput.updatedInput.private)" = true ] && ok "private missing -> set to true" || bad "missing private (${out:0:200})"

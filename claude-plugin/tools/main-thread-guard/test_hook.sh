@@ -28,7 +28,7 @@ decision DENY  "no session id"       "" Edit "// a" "// b"
 decision DENY  "non-text property"   b Edit "Visible = true;" "Visible = false;"
 
 out="$(printf '{"session_id":"r","tool_name":"Write","tool_input":{"file_path":"/a/b.al","content":"x"}}' | bash "$H")"
-case "$out" in *".al files. Delegate with Task to al-developer"*"do not paste the code into the brief"*) echo "ok   short deny reason (B5)" ;; *) echo "FAIL short deny reason: ${out:0:200}"; FAIL=1 ;; esac
+case "$out" in *"file .al. Delega con Task ad al-developer"*"non incollare il codice nel brief"*) echo "ok   short deny reason (B5)" ;; *) echo "FAIL short deny reason: ${out:0:200}"; FAIL=1 ;; esac
 [ "${#out}" -lt 400 ] && echo "ok   deny reason stays short" || { echo "FAIL deny reason too long (${#out})"; FAIL=1; }
 
 out="$(printf '{"session_id":"c","agent_type":"bc-dev:al-developer","tool_name":"Write","tool_input":{"file_path":"/a/b.al"}}' | bash "$H")"

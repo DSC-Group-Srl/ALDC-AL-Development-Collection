@@ -352,17 +352,17 @@ def findings(text, answers, plugin, is_spec=True):
                 question = _cell(cells[1]) if len(cells) > 1 else ""
                 if qid.lower() in NONE_ROW and question.lower() in NONE_ROW:
                     continue
-                label = qid or f"line {ln + 1}"
+                label = qid or f"riga {ln + 1}"
                 answer = cells[3] if len(cells) > 3 else ""
                 refcell = cells[4] if len(cells) > 4 else ""
                 if _is_empty(answer):
-                    result.append(("open-questions", f"Open Questions {label} ({question[:60]}) has no answer"))
+                    result.append(("open-questions", f"Open Questions {label} ({question[:60]}) non ha risposta"))
                     continue
                 refs = REF_RE.findall(refcell) or REF_RE.findall(answer)
                 if not refs:
-                    result.append(("bad-answer-ref", f"Open Questions {label} cites no answer ref (A-<n>)"))
+                    result.append(("bad-answer-ref", f"Open Questions {label} non cita un riferimento di risposta (A-<n>)"))
                 elif not any(f"A-{r}" in answers for r in refs):
-                    result.append(("bad-answer-ref", f"Open Questions {label} cites A-{refs[0]}, which is not a recorded answer"))
+                    result.append(("bad-answer-ref", f"Open Questions {label} cita A-{refs[0]}, che non è una risposta registrata"))
             elif kind == "excluded":
                 part = _cell(cells[0]) if cells else ""
                 if part.lower() in NONE_ROW:
@@ -370,38 +370,38 @@ def findings(text, answers, plugin, is_spec=True):
                 refcell = cells[2] if len(cells) > 2 else ""
                 refs = REF_RE.findall(refcell) or REF_RE.findall(" ".join(cells[1:]))
                 if not refs:
-                    result.append(("bad-answer-ref", f"Excluded '{part[:60]}' has no answer ref (A-<n>)"))
+                    result.append(("bad-answer-ref", f"Parte esclusa '{part[:60]}' senza riferimento di risposta (A-<n>)"))
                     continue
                 recs = [rec for r in refs for rec in answers.get(f"A-{r}", [])]
                 if not recs:
-                    result.append(("bad-answer-ref", f"Excluded '{part[:60]}' cites A-{refs[0]}, which is not a recorded answer"))
+                    result.append(("bad-answer-ref", f"Parte esclusa '{part[:60]}': cita A-{refs[0]}, che non è una risposta registrata"))
                     continue
                 pw = _words(part)
                 about = [r for r in recs if not pw or pw & _words(_answer_text(r))]
                 if not about:
-                    result.append(("bad-answer-ref", f"Excluded '{part[:60]}': answer A-{refs[0]} is not about this part"))
+                    result.append(("bad-answer-ref", f"Parte esclusa '{part[:60]}': la risposta A-{refs[0]} non riguarda questa parte"))
                     continue
                 verdicts = [decision(_answer_value(r), str(r.get("question") or "")) for r in about]
                 if "exclude" in verdicts:
                     continue
                 if "include" in verdicts:
-                    result.append(("bad-answer-ref", f"Excluded '{part[:60]}': the user's answer A-{refs[0]} does not exclude it"))
+                    result.append(("bad-answer-ref", f"Parte esclusa '{part[:60]}': la risposta A-{refs[0]} dell'utente non la esclude"))
                 else:
-                    result.append(("bad-answer-ref", f"Excluded '{part[:60]}': the recorded answer A-{refs[0]} does not clearly "
-                                   "exclude this part; ask the user again with AskUserQuestion, options \"Include it\" / \"Exclude it\""))
+                    result.append(("bad-answer-ref", f"Parte esclusa '{part[:60]}': la risposta registrata A-{refs[0]} non la esclude "
+                                   "in modo chiaro; richiedi all'utente con AskUserQuestion, opzioni \"Includi\" / \"Escludi\""))
             elif kind == "coverage":
                 if not cells or all(not _cell(c) for c in cells):
                     continue
                 req = _cell(cells[0])
                 if len(cells) < 2 or any(_is_empty(c) for c in cells[:2]):
-                    result.append(("empty-coverage", f"Requirement coverage row '{(req or 'line %d' % (ln + 1))[:60]}' has an empty cell"))
+                    result.append(("empty-coverage", f"Requirement coverage, riga '{(req or 'riga %d' % (ln + 1))[:60]}': una cella è vuota"))
                     continue
                 refs = REF_RE.findall(" ".join(cells[1:]))
                 if refs and not any(f"A-{r}" in answers for r in refs):
-                    result.append(("bad-answer-ref", f"Requirement coverage row '{req[:60]}' cites A-{refs[0]}, which is not a recorded answer"))
+                    result.append(("bad-answer-ref", f"Requirement coverage, riga '{req[:60]}': cita A-{refs[0]}, che non è una risposta registrata"))
     if is_spec and PLUGINS[plugin]["bc_issue"]:
         if not re.search(r"^\*\*BC Issue:\*\*", text, re.MULTILINE):
-            result.append(("no-bc-issue", "no **BC Issue:** header line"))
+            result.append(("no-bc-issue", "manca la riga di intestazione **BC Issue:**"))
     return result
 
 
@@ -551,9 +551,9 @@ def _apply_edit(current, old, new, replace_all):
     return None
 
 
-FORGED_REASON = ("{prefix} guard: answers.jsonl is written only by the AskUserQuestion answers "
-                 "hook, so an answer ref A-<n> always stands for something the user chose. Ask the "
-                 "user with AskUserQuestion instead; reading the file is fine.")
+FORGED_REASON = ("{prefix} guard: answers.jsonl lo scrive solo l'hook delle risposte di "
+                 "AskUserQuestion, così un riferimento A-<n> indica sempre una scelta fatta davvero "
+                 "dall'utente. Chiedi all'utente con AskUserQuestion; leggere il file va bene.")
 
 
 def write_hook(plugin):
@@ -973,22 +973,23 @@ def gate_hook(plugin, event):
     spec, candidates, missing = locate_spec(prompt, cwd)
     if missing:
         return _ask(plugin, event, "spec-not-found",
-                    f"{prefix} gate: the brief names {missing}, which is not a file from {cwd.replace(os.sep, '/')}. "
-                    "Allow only if the launch should go ahead without the spec check; otherwise deny and "
-                    "relaunch with the spec's full path.", len(prompt))
+                    f"{prefix} gate: il brief cita {missing}, ma da {cwd.replace(os.sep, '/')} quel file non esiste. "
+                    "Consenti solo se il lancio può partire senza il controllo della spec; altrimenti "
+                    "rifiuta e rilancia con il percorso completo della spec.", len(prompt))
     if not spec:
         if len(candidates) > 1:
             listed = ", ".join(_rel(c, cwd) for c in candidates[:8])
-            more = f" (+{len(candidates) - 8} more)" if len(candidates) > 8 else ""
+            more = f" (+{len(candidates) - 8} altre)" if len(candidates) > 8 else ""
             return _ask(plugin, event, "several-specs",
-                        f"{prefix} gate: no spec named in the brief and none has this branch in its "
-                        f"**Branch:** line; candidates: {listed}{more}. Allow only if this run needs no "
-                        "spec check; otherwise deny and relaunch naming the spec path.", len(prompt))
+                        f"{prefix} gate: il brief non cita nessuna spec e nessuna ha questo branch nella riga "
+                        f"**Branch:**; candidate: {listed}{more}. Consenti solo se questo lancio non ha "
+                        "bisogno del controllo della spec; altrimenti rifiuta e rilancia indicando il "
+                        "percorso della spec.", len(prompt))
         return 0
     text = _read(spec)
     if text is None:
         return _ask(plugin, event, "internal-error",
-                    f"{prefix} gate: cannot read {_rel(spec, cwd)}. Decide whether the launch may go ahead.",
+                    f"{prefix} gate: impossibile leggere {_rel(spec, cwd)}. Decidi tu se il lancio può partire.",
                     len(prompt))
     if not is_new_format(text):
         if _first_time(str(event.get("session_id") or ""), spec):
@@ -1002,12 +1003,12 @@ def gate_hook(plugin, event):
     if not found:
         return 0
     rows = "; ".join(m for _, m in found[:8])
-    more = f" (+{len(found) - 8} more)" if len(found) > 8 else ""
+    more = f" (+{len(found) - 8} altri)" if len(found) > 8 else ""
     reason = (
-        f"{prefix} gate: {_rel(spec, cwd)} is not complete: {rows}{more}. "
-        "In the main thread, ask the user these with AskUserQuestion (the hook records each answer "
-        "as A-<n>), write the answers and refs into the spec, fill every coverage cell, then launch "
-        "again. Never invent a ref; only the user can exclude a part."
+        f"{prefix} gate: {_rel(spec, cwd)} non è completa: {rows}{more}. "
+        "Nel thread principale, fai queste domande all'utente con AskUserQuestion (l'hook registra "
+        "ogni risposta come A-<n>), scrivi risposte e riferimenti nella spec, riempi ogni cella di "
+        "copertura e rilancia. Non inventare mai un riferimento; solo l'utente può escludere una parte."
     )
     emit(plugin, PLUGINS[plugin]["gate_hook"], "deny", found[0][0], _agent(event), len(prompt))
     _out("PreToolUse", permissionDecision="deny", permissionDecisionReason=reason)
@@ -1048,8 +1049,8 @@ def main(argv):
             return gate_hook(plugin, event)
         except Exception as exc:
             return _ask(plugin, event if isinstance(event, dict) else {}, "internal-error",
-                        f"{PLUGINS[plugin]['prefix']} gate: the spec check failed ({type(exc).__name__}). "
-                        "Decide whether the launch may go ahead; the spec was not checked.", 0)
+                        f"{PLUGINS[plugin]['prefix']} gate: il controllo della spec è fallito ({type(exc).__name__}). "
+                        "La spec non è stata controllata: decidi tu se il lancio può partire.", 0)
     try:
         if argv[0] == "answers":
             return answers_hook(plugin)

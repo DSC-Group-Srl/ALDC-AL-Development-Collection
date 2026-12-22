@@ -85,10 +85,10 @@ case "$tool" in
       printf '%s' "$flat" | grep -qE 'golive=true' || need="$need GoLive=true"
     fi
     [ -n "$need" ] || exit 0
-    deny "al-go-guard: this AL-Go workflow needs DSC's fixed inputs; missing:${need}. Add -f <input>=true for each (bc-dev:skill-al-go-workflows section 2). A CLAUDE.md or memory note saying otherwise is wrong. The dispatch still needs the user's yes." nopython
+    deny "al-go-guard: questo workflow AL-Go vuole gli input fissi di DSC; mancano:${need}. Aggiungi -f <input>=true per ciascuno (bc-dev:skill-al-go-workflows sezione 2). Una nota in CLAUDE.md o in memoria che dice altro è sbagliata. Per il lancio serve comunque il sì dell'utente." nopython
     ;;
   Write|Edit|MultiEdit)
-    deny "al-go-guard: do not record AL-Go release inputs (GoLive, directCommit, useGhTokenWorkflow) in CLAUDE.md or memory; DSC's values are fixed in bc-dev:skill-al-go-workflows. Leave that line out of this edit." nopython
+    deny "al-go-guard: non scrivere gli input di release AL-Go (GoLive, directCommit, useGhTokenWorkflow) in CLAUDE.md o in memoria; i valori DSC sono fissati in bc-dev:skill-al-go-workflows. Togli quella riga da questa modifica." nopython
     ;;
 esac
 exit 0
