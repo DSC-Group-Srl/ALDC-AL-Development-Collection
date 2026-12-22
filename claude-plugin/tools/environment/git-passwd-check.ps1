@@ -14,8 +14,9 @@
 
     Existing content is never changed. A Git folder the user can write is fixed in place;
     otherwise Windows asks for consent (UAC) from a detached process, at most once every
-    $RetryHours, with one stamp shared by all the DSC plugins. Consent is asked only for a Git
-    folder an administrator installed, never for one that only an environment variable names. The
+    $RetryHours, with one stamp shared by all the DSC plugins. Consent is asked only for Git in
+    the Program Files folders, which only administrators can change: anywhere else another user
+    could redirect the elevated write. The
     elevated command is constant text: path and line reach it as Base64 data, never as code.
 
     Does nothing for local and Entra ID accounts, for a user whose domain is not the computer's
@@ -26,7 +27,7 @@
     Git install folder. Default: the one run-bash.cmd uses.
 
 .PARAMETER TrustedRoots
-    Git folders consent may be asked for. Default: the machine-wide Git installs.
+    Git folders consent may be asked for. Default: Git in the Program Files folders.
 
 .PARAMETER StampPath
     File holding the time of the last consent request.
@@ -60,8 +61,6 @@ function Find-GitRoot {
 }
 
 function Get-MachineGitRoots {
-    $installed = Get-ItemProperty 'HKLM:\SOFTWARE\GitForWindows' -ErrorAction SilentlyContinue
-    if ($installed -and $installed.InstallPath) { $installed.InstallPath }
     foreach ($folder in 'ProgramFiles', 'ProgramFilesX86') {
         $base = [Environment]::GetFolderPath($folder)
         if ($base) { "$base\Git" }
