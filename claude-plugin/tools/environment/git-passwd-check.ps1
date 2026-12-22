@@ -14,7 +14,9 @@
 
     Existing content is never changed. A Git folder the user can write is fixed in place;
     otherwise Windows asks for consent (UAC) from a detached process, at most once every
-    $RetryHours, with one stamp shared by all the DSC plugins.
+    $RetryHours, with one stamp shared by all the DSC plugins. Consent is asked only for a Git
+    folder an administrator installed, never for one that only an environment variable names. The
+    elevated command is constant text: path and line reach it as Base64 data, never as code.
 
     Does nothing for local and Entra ID accounts, for a user whose domain is not the computer's
     own (Git Bash numbers those users differently), when nsswitch.conf does not read the file, in
@@ -22,6 +24,9 @@
 
 .PARAMETER GitRoot
     Git install folder. Default: the one run-bash.cmd uses.
+
+.PARAMETER TrustedRoots
+    Git folders consent may be asked for. Default: the machine-wide Git installs.
 
 .PARAMETER StampPath
     File holding the time of the last consent request.
@@ -32,6 +37,7 @@
 param(
     [string]$Event = 'SessionStart',
     [string]$GitRoot,
+    [string[]]$TrustedRoots,
     [string]$StampPath = (Join-Path $HOME '.claude\git-passwd.last-attempt'),
     [int]$RetryHours = 24,
     [switch]$ReportOnly
@@ -51,6 +57,20 @@ function Find-GitRoot {
         if (Test-Path -LiteralPath "$folder\etc\nsswitch.conf") { return $folder }
         $folder = Split-Path $folder -Parent
     }
+}
+
+function Get-MachineGitRoots {
+    $installed = Get-ItemProperty 'HKLM:\SOFTWARE\GitForWindows' -ErrorAction SilentlyContinue
+    if ($installed -and $installed.InstallPath) { $installed.InstallPath }
+    foreach ($folder in 'ProgramFiles', 'ProgramFilesX86') {
+        $base = [Environment]::GetFolderPath($folder)
+        if ($base) { "$base\Git" }
+    }
+}
+
+function Test-RootIsTrusted($root) {
+    $full = [IO.Path]::GetFullPath($root).TrimEnd('\')
+    @($TrustedRoots | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\') }) -contains $full
 }
 
 function Test-PasswdFileIsRead($root) {
@@ -74,6 +94,10 @@ function Get-PasswdLine($identity) {
     if (-not $homeFolder -or -not (Test-Path -LiteralPath $homeFolder)) { $homeFolder = $env:USERPROFILE }
     if ($homeFolder -notmatch '^([A-Za-z]):\\(.*)$') { return }
     $unixHome = ('/' + $Matches[1].ToLowerInvariant() + '/' + $Matches[2].Replace('\', '/')).TrimEnd('/')
+
+    foreach ($field in $env:USERNAME, $env:USERDOMAIN, $unixHome) {
+        if (-not $field -or $field -match '[:,\p{C}]') { return }
+    }
 
     $userId = $primaryDomainIdBase + [long]$sid.Value.Split('-')[-1]
     $groupId = $primaryDomainIdBase + $domainUsersRid
@@ -100,8 +124,8 @@ function ConvertTo-EncodedCommand($command) {
     [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
 }
 
-function ConvertTo-Literal($text) {
-    "'" + $text.Replace("'", "''") + "'"
+function ConvertTo-Base64($text) {
+    [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text))
 }
 
 function Send-UserMessage($json) {
@@ -125,11 +149,18 @@ try {
 
     $addLine = @"
 `$ErrorActionPreference = 'Stop'
-`$file = $(ConvertTo-Literal $passwd)
+function Read-Value(`$base64) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(`$base64)) }
+`$file = Read-Value '$(ConvertTo-Base64 $passwd)'
+`$line = Read-Value '$(ConvertTo-Base64 $line)'
+`$sidField = Read-Value '$(ConvertTo-Base64 $sidField)'
+`$etc = Split-Path `$file -Parent
+foreach (`$path in (Split-Path `$etc -Parent), `$etc, `$file) {
+    if ((Test-Path -LiteralPath `$path) -and ((Get-Item -LiteralPath `$path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'link' }
+}
 `$old = if (Test-Path -LiteralPath `$file) { [IO.File]::ReadAllText(`$file) } else { '' }
-if (-not `$old.Contains($(ConvertTo-Literal $sidField))) {
+if (-not `$old.Contains(`$sidField)) {
     `$separator = if (`$old -and -not `$old.EndsWith("``n")) { "``n" } else { '' }
-    [IO.File]::AppendAllText(`$file, `$separator + $(ConvertTo-Literal $line) + "``n")
+    [IO.File]::AppendAllText(`$file, `$separator + `$line + "``n")
 }
 "@
 
@@ -141,6 +172,8 @@ if (-not `$old.Contains($(ConvertTo-Literal $sidField))) {
         if (-not [Environment]::UserInteractive) { exit 0 }
     }
 
+    if (-not $TrustedRoots) { $TrustedRoots = @(Get-MachineGitRoots) }
+    if (-not (Test-RootIsTrusted $GitRoot)) { exit 0 }
     if (-not (Test-ConsentIsDue)) { exit 0 }
     if ($ReportOnly) { Write-Output 'elevate'; exit 0 }
 
