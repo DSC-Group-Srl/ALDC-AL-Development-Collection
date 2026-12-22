@@ -25,7 +25,7 @@ case "/$fp" in
     hook_event() { :; }
     . "$here/../metrics/hook_event.sh" >/dev/null 2>&1 || true
     hook_event spec-guard deny forged-answers "${#INPUT}" >/dev/null 2>&1 || true
-    printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"ALDC spec guard: answers.jsonl is written only by the AskUserQuestion answers hook, so an answer ref A-<n> always stands for something the user chose. Ask the user with AskUserQuestion instead; reading the file is fine."}}'
+    printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"ALDC spec guard: answers.jsonl viene scritto solo in automatico, dalle risposte ad AskUserQuestion, così un riferimento A-<n> indica sempre una scelta fatta davvero da una persona. Fai la domanda con AskUserQuestion; leggere il file va bene."}}'
     exit 0 ;;
   *.spec.md|*.plan.md|*.architecture.md) ;;
   *) exit 0 ;;

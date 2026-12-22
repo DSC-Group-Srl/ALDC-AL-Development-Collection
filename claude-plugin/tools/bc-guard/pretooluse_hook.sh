@@ -70,12 +70,12 @@ case "$name" in
       Create_ProductRangeClaim_*)
         hook_event bc-guard ask range-claim "${#tin}" >/dev/null 2>&1 || true
         printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"%s"}}\n' \
-          "bc-guard: this claims object IDs for an AppSource app in DSC's Business Central (production). The IDs are assigned at once and the call is not idempotent: approve it once, and only when the product, app, prefix and number of IDs shown are right. A range claimed by mistake has to be freed by a person on the Product Ranges page."
+          "bc-guard: questa chiamata assegna ID oggetto a un'app AppSource nel Business Central di DSC (produzione). Gli ID vengono assegnati subito e ogni chiamata ne assegna altri: approva una volta sola, e solo se prodotto, app, prefisso e numero di ID mostrati sono giusti. Un range assegnato per errore va liberato a mano da una persona nella pagina Product Ranges."
         exit 0 ;;
     esac
-    deny "bc-guard: bc-dev reads DSC's Business Central, it never writes to it. The action '${action:-unknown}' is not a List_ action, so it is blocked (the one exception is Create_ProductRangeClaim, which asks the user). This connection is DSC's production company: Issues, Tasks and timesheet lines are created by a person in Business Central, or by the dsc-timesheet plugin for timesheet lines; a product range is freed by a person on the Product Ranges page. Tell the user what you would have written and let them do it. Do not retry." write-action
+    deny "bc-guard: bc-dev legge il Business Central di DSC, non ci scrive mai. L'azione '${action:-sconosciuta}' non è un'azione List_, quindi è bloccata (unica eccezione Create_ProductRangeClaim, che chiede conferma all'utente). Questa connessione è la società di produzione di DSC: Issue, Task e righe timesheet le crea una persona in Business Central, o il plugin dsc-timesheet per le righe timesheet; un range prodotto lo libera una persona nella pagina Product Ranges. Di' all'utente cosa avresti scritto e lascia che lo faccia lui o lei. Non riprovare." write-action
     exit 0 ;;
   *)
-    deny "bc-guard: the tool '$(printf '%s' "$name" | tr -cd 'A-Za-z0-9_')' is not one bc-dev uses on DSC's Business Central. Allowed: bc_actions_search, bc_actions_describe, and bc_actions_invoke with a List_ action (or Create_ProductRangeClaim, which asks the user). Do not retry." unknown-tool
+    deny "bc-guard: il tool '$(printf '%s' "$name" | tr -cd 'A-Za-z0-9_')' non è tra quelli che bc-dev usa sul Business Central di DSC. Ammessi: bc_actions_search, bc_actions_describe e bc_actions_invoke con un'azione List_ (o Create_ProductRangeClaim, che chiede conferma all'utente). Non riprovare." unknown-tool
     exit 0 ;;
 esac

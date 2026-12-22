@@ -730,7 +730,7 @@ ask() {
 }
 
 if [ ${#RK[@]} -gt 20 ]; then
-  ask "Merge check: this command merges more than 20 pull requests, too many to check who opened each one. Merge only PRs you opened, or ones their authors asked you to merge." unreadable
+  ask "Controllo merge: questo comando fa il merge di più di 20 pull request, troppe per controllare chi ha aperto ciascuna. Fai il merge solo delle PR aperte da te, o di quelle per cui te lo ha chiesto chi le ha aperte." unreadable
 fi
 
 command -v gh >/dev/null 2>&1 || exit 0
@@ -795,40 +795,40 @@ for (( k=0; k<${#RK[@]}; k++ )); do
   rc=1; [ -f "$WD/$k.rc" ] && read -r rc < "$WD/$k.rc"
   case "$kind" in
     fail)
-      ask "Merge check: could not read this pull request on GitHub, so it is not clear who opened it. ${how}. Merge only a PR you opened, or one its author asked you to." unreadable ;;
+      ask "Controllo merge: impossibile leggere questa pull request su GitHub, quindi non si sa chi l'ha aperta. ${how}. Fai il merge solo di una PR aperta da te, o se te lo ha chiesto chi l'ha aperta." unreadable ;;
     view|head)
       info="${out%%$'\n'*}"
       if [ -z "$info" ]; then
         [ "$kind" = head ] && continue
-        ask "Merge check: could not read this pull request on GitHub, so it is not clear who opened it. ${how}. Merge only a PR you opened, or one its author asked you to." unreadable
+        ask "Controllo merge: impossibile leggere questa pull request su GitHub, quindi non si sa chi l'ha aperta. ${how}. Fai il merge solo di una PR aperta da te, o se te lo ha chiesto chi l'ha aperta." unreadable
       fi
       num="${info%%$'\t'*}"; rest="${info#*$'\t'}"
       author="${rest%%$'\t'*}"; title="${rest#*$'\t'}"
-      [ "$kind" = head ] && how="${how} (the branch of open PR #${num}); merging it locally and pushing ships it without the PR"
+      [ "$kind" = head ] && how="${how} (il branch della PR aperta #${num}); con il merge in locale e il push il codice arriva senza passare dalla PR"
       checked=1
       if [ -z "$me" ]; then
-        ask "Merge check: PR #${num} \"${title}\" was opened by ${author}. Could not read your GitHub login to compare. ${how}. Merge only if this PR is yours or ${author} asked you to." nologin
+        ask "Controllo merge: la PR #${num} \"${title}\" è stata aperta da ${author}. Impossibile leggere il tuo login GitHub per il confronto. ${how}. Fai il merge solo se la PR è tua o se te lo ha chiesto ${author}." nologin
       fi
       if [ "${author,,}" != "$me_lc" ]; then
-        ask "STOP: this merges someone else's work. PR #${num} \"${title}\" was opened by ${author}, not by you (${me}). ${how}. Say yes only if ${author} asked you to merge it. Otherwise say no and merge only your own PR." other
+        ask "STOP: questo è il merge del lavoro di un'altra persona. La PR #${num} \"${title}\" è stata aperta da ${author}, non da te (${me}). ${how}. Rispondi sì solo se ${author} ti ha chiesto di fare il merge. Altrimenti rispondi no e fai il merge solo della tua PR." other
       fi ;;
     list)
       if [ "$rc" != 0 ]; then
-        ask "Merge check: could not read this pull request on GitHub, so it is not clear who opened it. ${how}. Merge only a PR you opened, or one its author asked you to." unreadable
+        ask "Controllo merge: impossibile leggere questa pull request su GitHub, quindi non si sa chi l'ha aperta. ${how}. Fai il merge solo di una PR aperta da te, o se te lo ha chiesto chi l'ha aperta." unreadable
       fi
       checked=1
       [ -n "$out" ] || { rule=unresolved-own; continue; }
       if [ -z "$me" ]; then
-        ask "Merge check: the PR number in this command is only known when it runs, and your GitHub login could not be read to compare with the authors of the open PRs. ${how}. Merge only PRs you opened, or ones their authors asked you to merge." nologin
+        ask "Controllo merge: il numero della PR in questo comando si conosce solo quando parte, e non è stato possibile leggere il tuo login GitHub per confrontarlo con chi ha aperto le PR. ${how}. Fai il merge solo delle PR aperte da te, o di quelle per cui te lo ha chiesto chi le ha aperte." nologin
       fi
       others=""
       while IFS=$'\t' read -r pn pa; do
         [ -n "$pn" ] || continue
-        [ "${pa,,}" = "$me_lc" ] || others+="${others:+, }#${pn} by ${pa}"
+        [ "${pa,,}" = "$me_lc" ] || others+="${others:+, }#${pn} di ${pa}"
       done <<< "$out"
       if [ -n "$others" ]; then
-        where="${RR[k]}"; [ -n "$where" ] || where="this repository"
-        ask "STOP: the PR number in this command is only known when it runs, so it could merge any open PR in ${where}, and some were opened by someone else: ${others}. ${how}. Say yes only if the command cannot reach those PRs, or their authors asked you to merge them." other
+        where="${RR[k]}"; [ -n "$where" ] || where="questo repository"
+        ask "STOP: il numero della PR in questo comando si conosce solo quando parte, quindi potrebbe fare il merge di qualsiasi PR aperta in ${where}, e alcune sono di altre persone: ${others}. ${how}. Rispondi sì solo se il comando non può toccare quelle PR, o se te lo ha chiesto chi le ha aperte." other
       fi
       rule=unresolved-own ;;
   esac

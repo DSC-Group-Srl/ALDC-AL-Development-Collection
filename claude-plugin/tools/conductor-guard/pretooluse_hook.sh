@@ -63,4 +63,4 @@ hook_event() { :; }
 tin="${INPUT#*\"tool_input\"}"; [ "$tin" = "$INPUT" ] && tin=""
 hook_event conductor-guard deny code-edit "${#tin}" >/dev/null 2>&1 || true
 
-printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"al-conductor is an orchestrator and must not write or edit AL source itself (path: %s). Delegate this change to al-implement-subagent via the Task tool instead."}}\n' "$JSON_SAFE_PATH"
+printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"al-conductor coordina soltanto: non può scrivere o modificare codice AL (percorso: %s). Delega questa modifica ad al-implement-subagent con il tool Task."}}\n' "$JSON_SAFE_PATH"

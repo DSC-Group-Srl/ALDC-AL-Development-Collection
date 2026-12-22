@@ -59,7 +59,7 @@ case "$limit" in ''|*[!0-9]*) limit=4 ;; esac
 dir="${ALDC_FRESHDESK_DIR:-${HOME:-${USERPROFILE:-.}}/.claude/aldc-plugin-data/freshdesk}"
 counter="$dir/session-$sid"
 
-ALLOWED="fetchTicket, fetchTicketConversations, fetchSolutionArticle, createTicketNote (private, human-confirmed)"
+ALLOWED="fetchTicket, fetchTicketConversations, fetchSolutionArticle, createTicketNote (privata, confermata da una persona)"
 
 tin="${INPUT#*\"tool_input\"}"; [ "$tin" = "$INPUT" ] && tin=""
 chars="${#tin}"
@@ -105,15 +105,15 @@ read_count() {
 case "$name" in
   fetchTicket|fetchTicketConversations|fetchSolutionArticle|createTicketNote) ;;
   *)
-    why="it is not on the allowlist"
+    why="non è tra i tool ammessi"
     case "$name" in
-      replyTicket) why="it emails the customer, which an agent never does" ;;
-      *[Ll]ist*|*[Ss]earch*|*[Aa]utocomplete*|*[Ff]ilter*) why="list/search tools burn the budget without a known target" ;;
-      *[Bb]ulk*) why="bulk updates change many tickets at once" ;;
-      *[Cc]reate*|*[Uu]pdate*|*[Dd]elete*|*[Mm]erge*|*[Ff]orward*) why="it changes customer-facing data" ;;
+      replyTicket) why="manda una email al cliente, cosa che un agente non fa mai" ;;
+      *[Ll]ist*|*[Ss]earch*|*[Aa]utocomplete*|*[Ff]ilter*) why="i tool di elenco/ricerca consumano le chiamate senza un obiettivo preciso" ;;
+      *[Bb]ulk*) why="gli aggiornamenti in blocco cambiano molti ticket insieme" ;;
+      *[Cc]reate*|*[Uu]pdate*|*[Dd]elete*|*[Mm]erge*|*[Ff]orward*) why="cambia dati visibili al cliente" ;;
     esac
     metric deny "$(read_count)" allowlist
-    decide deny "freshdesk-guard: $name is blocked because $why. DSC has 1,200 Freshdesk tool calls per year for the whole company, and anything the customer can see stays a human action. Allowed: $ALLOWED. Ask the user for the ticket number instead of searching, and draft any customer reply in chat for a human to send. Do not retry."
+    decide deny "freshdesk-guard: $name è bloccato: $why. DSC ha 1.200 chiamate Freshdesk all'anno per tutta l'azienda, e tutto ciò che il cliente può vedere lo fa una persona. Ammessi: $ALLOWED. Chiedi all'utente il numero del ticket invece di cercarlo, e scrivi in chat la bozza di un'eventuale risposta al cliente: la manda una persona. Non riprovare."
     exit 0
     ;;
 esac
@@ -141,10 +141,10 @@ if isinstance(t,dict):
     done
     if [ -z "$fixed" ] && [ "$was" = false ]; then
       metric deny "$(read_count)" public-note
-      decide deny "freshdesk-guard: createTicketNote with private set to false is blocked - a public note is visible to the customer. Retry with private true. Notes from an agent are always private."
+      decide deny "freshdesk-guard: createTicketNote con private a false è bloccato: una nota pubblica è visibile al cliente. Riprova con private a true. Le note di un agente sono sempre private."
       exit 0
     fi
-    [ -z "$fixed" ] && note_extra=" The note must be private: set private to true."
+    [ -z "$fixed" ] && note_extra=" La nota deve essere privata: imposta private a true."
   fi
 fi
 
@@ -159,7 +159,7 @@ n="$(read_count)"
 if [ "$n" -ge "$limit" ]; then
   rmdir "$lock" 2>/dev/null || true
   metric deny "$n" budget
-  decide deny "freshdesk-guard: Freshdesk budget for this session is used up ($n of $limit calls; the company has 1,200 per year). Work with what you already fetched, or tell the user what else you would need so they can decide. Per-session limit: ALDC_FRESHDESK_SESSION_LIMIT."
+  decide deny "freshdesk-guard: le chiamate Freshdesk di questa sessione sono finite ($n di $limit; l'azienda ne ha 1.200 all'anno). Lavora con quello che hai già letto, o di' all'utente cos'altro ti servirebbe, così decide. Limite per sessione: ALDC_FRESHDESK_SESSION_LIMIT."
   exit 0
 fi
 n=$((n + 1))
@@ -172,16 +172,17 @@ if [ "$n" -eq 1 ]; then
 fi
 
 if [ "$name" = createTicketNote ] && [ -n "$fixed" ]; then
+  was_it="$was"; [ "$was" = missing ] && was_it=assente
   metric ask "$n" made-private
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"%s","updatedInput":%s,"additionalContext":"%s"}}\n' \
-    "freshdesk-guard: writes a PRIVATE internal note on a customer ticket (Freshdesk call $n of $limit for this session). Confirm the content before it is posted. The note must be private: private was $was, the guard set it to true." \
+    "freshdesk-guard: scrive una nota interna PRIVATA sul ticket di un cliente (chiamata Freshdesk $n di $limit per questa sessione). Controlla il contenuto prima che venga pubblicata. La nota deve essere privata: private era $was_it, il guard lo ha impostato a true." \
     "$fixed" \
     "freshdesk-guard: private was $was on this createTicketNote; the guard set private to true, so the note is internal and the customer does not see it. Notes from an agent are always private."
   exit 0
 fi
 if [ "$name" = createTicketNote ]; then
   metric ask "$n" note
-  decide ask "freshdesk-guard: writes a PRIVATE internal note on a customer ticket (Freshdesk call $n of $limit for this session). Confirm the content before it is posted.$note_extra"
+  decide ask "freshdesk-guard: scrive una nota interna PRIVATA sul ticket di un cliente (chiamata Freshdesk $n di $limit per questa sessione). Controlla il contenuto prima che venga pubblicata.$note_extra"
   exit 0
 fi
 metric allow "$n" read

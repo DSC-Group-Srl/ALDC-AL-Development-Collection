@@ -151,11 +151,11 @@ empty "guard: increment with both inputs allowed" "$o"
 o="$(g '{"tool_name":"Bash","tool_input":{"command":"gh workflow run CICD.yaml --ref main"}}')"
 empty "guard: other workflows untouched" "$o"
 o="$(g '{"tool_name":"Edit","tool_input":{"file_path":"C:\\repo\\CLAUDE.md","old_string":"a","new_string":"Never set GoLive on AppSource"}}')"
-check "guard: CLAUDE.md edit that only adds an override -> deny, nothing to change" "$o" 'deny.*nothing to change'
+check "guard: CLAUDE.md edit that only adds an override -> deny, nothing to change" "$o" 'deny.*niente da cambiare'
 o="$(g '{"tool_name":"Edit","tool_input":{"file_path":"C:\\repo\\CLAUDE.md","old_string":"a","new_string":"a\nNever set GoLive on AppSource\nb"}}')"
 check "guard: CLAUDE.md override line stripped, rest kept" "$o" '"new_string": "a\\nb".*REMOVED'
 o="$(g '{"tool_name":"Write","tool_input":{"file_path":"C:\\Users\\u\\.claude\\projects\\x\\memory\\algo.md","content":"no direct commit on release"}}')"
-check "guard: memory write that is only an override -> deny, nothing to change" "$o" 'deny.*nothing to change'
+check "guard: memory write that is only an override -> deny, nothing to change" "$o" 'deny.*niente da cambiare'
 o="$(g '{"tool_name":"Edit","tool_input":{"file_path":"C:\\repo\\CLAUDE.md","old_string":"Never set GoLive","new_string":""}}')"
 empty "guard: removing an override allowed" "$o"
 o="$(g '{"tool_name":"Edit","tool_input":{"file_path":"C:\\repo\\skills\\x\\SKILL.md","old_string":"a","new_string":"GoLive=true"}}')"
@@ -170,7 +170,7 @@ OTHER='81\thaknho\tfix(0061): pack tab'
 OWN='82\tmassimo\tfeat: systemId'
 export GH_STUB_PR_VIEW="$OTHER"
 o="$(g '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 81 --squash --delete-branch"}}')"
-check "merge: someone else's PR asks" "$o" '"ask".*#81.*haknho.*not by you \(massimo\)'
+check "merge: someone else's PR asks" "$o" '"ask".*#81.*haknho.*non da te \(massimo\)'
 o="$(g '{"tool_name":"PowerShell","tool_input":{"command":"gh pr merge 82 --squash; gh pr merge 81 -R DSC-Group-Srl/dscgroup-base --subject \"a b\" --merge"}}')"
 check "merge: chained second merge asks" "$o" '"ask".*haknho'
 o="$(g '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 81 -R owner/repo --squash"}}')"
@@ -187,7 +187,7 @@ o="$(g '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 82 --squash"}}'
 empty "merge: own PR silent" "$o"
 export GH_STUB_PR_VIEW=''
 o="$(g '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 99"}}')"
-check "merge: unreadable PR asks" "$o" '"ask".*could not read'
+check "merge: unreadable PR asks" "$o" '"ask".*impossibile leggere'
 o="$(g '{"tool_name":"Bash","tool_input":{"command":"gh pr list --state open"}}')"
 empty "merge: other gh commands silent" "$o"
 o="$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 81"}}' | ALDC_MERGE_GUARD_DISABLE=1 ALDC_METRICS_ALIVE_DISABLE=1 ALDC_READ_GUARD_DISABLE=1 bash "$TOOLS/hooks/pretooluse.sh")"
@@ -230,7 +230,7 @@ empty "merge: cd C:/... form silent" "$o"
 o="$(mg "$(j "cd \\\"$UNX\\\" && gh pr merge 57 --merge && sleep 20")")"
 empty "merge: cd /c/... form silent" "$o"
 o="$(mg "$(j "cd \\\"$T/nope\\\" && gh pr merge 57 --merge")")"
-check "merge: cd to an unknown folder, no -R asks" "$o" '"ask".*could not read'
+check "merge: cd to an unknown folder, no -R asks" "$o" '"ask".*impossibile leggere'
 export GH_STUB_OPEN_PR=81
 o="$(mg "$(j "git -C \\\"$RD\\\" merge origin/feat/x --no-edit")")"
 empty "merge: git -C <dir> merge of own PR branch silent" "$o"
@@ -262,9 +262,9 @@ empty "merge: \$(gh pr create) url, all open PRs own, silent" "$o"
 o="$(mg "$(j 'gh pr list -R acme/x --json number -q .[].number | xargs -n1 gh pr merge -R acme/x --squash')")"
 empty "merge: xargs selector, all open PRs own, silent" "$o"
 GH_STUB_OPEN_LIST='3\tmassimo\n4\thaknho' o="$(mg "$(j 'n=$(cat n.txt); gh pr merge $n -R acme/x --squash')")"
-check "merge: unresolved selector, a colleague's open PR asks" "$o" '"ask".*STOP.*#4 by haknho'
+check "merge: unresolved selector, a colleague's open PR asks" "$o" '"ask".*STOP.*#4 di haknho'
 o="$(mg "$(j 'gh pr merge $n -R $NOPE --squash')")"
-check "merge: unresolved selector and repo asks" "$o" '"ask".*could not read'
+check "merge: unresolved selector and repo asks" "$o" '"ask".*impossibile leggere'
 unset GH_STUB_OPEN_LIST
 
 # Login: looked up only after a merge is parsed, cached 24 h, cache used when gh fails.
@@ -285,7 +285,7 @@ o="$(GH_STUB_LOGIN_FAIL=1 mg "$(j 'gh pr merge 82 -R acme/x')")"
 empty "merge: failed lookup falls back to the cache" "$o"
 rm -f "$TMPDIR/aldc-gh-login"
 o="$(GH_STUB_LOGIN_FAIL=1 mg "$(j 'gh pr merge 82 -R acme/x')")"
-check "merge: no login and no cache asks" "$o" '"ask".*Could not read your GitHub login'
+check "merge: no login and no cache asks" "$o" '"ask".*Impossibile leggere il tuo login GitHub'
 export ALDC_MERGE_GUARD_ME=massimo
 
 # Telemetry: one event per parsed merge, none otherwise.

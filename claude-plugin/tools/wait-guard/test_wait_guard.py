@@ -340,7 +340,7 @@ class Handle(unittest.TestCase):
         result, decision, rule = wg.decide(shell(PS_LOOP, tool="PowerShell"), self.state, NOW)
         self.assertEqual((decision, rule), ("deny", "unbounded-ps"))
         self.assertEqual(reason_of(result), wg.PS_UNBOUNDED_REASON)
-        example = reason_of(result).rsplit("Example: ", 1)[1]
+        example = reason_of(result).rsplit("Esempio: ", 1)[1]
         self.assertIn("$deadline = (Get-Date).AddMinutes(9)", example)
         self.assertIn("-and (Get-Date) -lt $deadline)", example)
         self.assertFalse(wg.is_unbounded("PowerShell", example))

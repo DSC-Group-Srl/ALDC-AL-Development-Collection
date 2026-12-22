@@ -863,13 +863,13 @@ EXCEPTIONS = {
 }
 
 ONLY_COMMENT_REASON = (
-    "This edit only added a forbidden comment; after removing it there is nothing to change. "
-    "Do not retry it.")
+    "Questa modifica aggiungeva solo un commento vietato: tolto quello, non resta niente da "
+    "cambiare. Non riprovare.")
 
 
 def _shown(found):
-    shown = "; ".join(f"line {ln}: {_normalized(body)[:100]}" for ln, body in found[:5])
-    more = f" (+{len(found) - 5} more)" if len(found) > 5 else ""
+    shown = "; ".join(f"riga {ln}: {_normalized(body)[:100]}" for ln, body in found[:5])
+    more = f" (+{len(found) - 5} altri)" if len(found) > 5 else ""
     return shown + more
 
 
@@ -890,30 +890,30 @@ def cleanup_notice(found, language, path):
 
 def property_text_reason(found, path):
     return (
-        f"DSC hard rule -- no comments in code. This edit to {os.path.basename(path)} puts "
-        f"a comment line into the C/AL property area, outside trigger and procedure code: "
-        f"{_shown(found)}. The guard does not rewrite object properties (CaptionML, Description, "
-        "OptionString ...). Redo the edit without it: the reason for a change goes in the "
-        "ticket and the Documentation() trigger. A // inside a property value is text and "
-        "passes.")
+        f"Regola DSC: niente commenti nel codice. Questa modifica a {os.path.basename(path)} mette "
+        f"una riga di commento nell'area proprietà C/AL, fuori dal codice di trigger e procedure: "
+        f"{_shown(found)}. Il guard non riscrive le proprietà degli oggetti (CaptionML, Description, "
+        "OptionString ...). Rifai la modifica senza il commento: il motivo di un cambiamento va nel "
+        "ticket e nel trigger Documentation(). Un // dentro il valore di una proprietà è testo ed è "
+        "ammesso.")
 
 
 def unsafe_reason(found, why, path):
     return (
-        f"DSC hard rule -- no comments in code. This edit to {os.path.basename(path)} adds "
-        f"forbidden comment(s): {_shown(found)}. The guard could not remove them safely ({why}), "
-        "so the edit was not applied. Redo it without those comments. Only documentation "
-        "comments are allowed: /// (AL, C#) or /** */ (C#, JS) on objects, procedures, types "
-        "and members.")
+        f"Regola DSC: niente commenti nel codice. Questa modifica a {os.path.basename(path)} aggiunge "
+        f"commenti vietati: {_shown(found)}. Il guard non ha potuto toglierli in sicurezza ({why}), "
+        "quindi la modifica non è stata applicata. Rifalla senza quei commenti. Sono ammessi solo i "
+        "commenti di documentazione: /// (AL, C#) o /** */ (C#, JS) su oggetti, procedure, tipi e "
+        "membri.")
 
 
 def stale_reference_reason(number, source, path):
     return (
-        f"DSC hard rule -- no comments in code. Edit {number} of this MultiEdit on "
-        f"{os.path.basename(path)} refers to a comment that the guard removed from edit {source}, "
-        "and its old_string cannot be matched without it. Nothing was applied. Resend the "
-        "MultiEdit without that comment, in edit "
-        f"{source} and in the old_string of edit {number}.")
+        f"Regola DSC: niente commenti nel codice. La modifica {number} di questo MultiEdit su "
+        f"{os.path.basename(path)} cita un commento che il guard ha tolto dalla modifica {source}: "
+        "senza quel commento il suo old_string non si trova più. Non è stato applicato nulla. "
+        "Rimanda il MultiEdit senza il commento, sia nella modifica "
+        f"{source} sia nell'old_string della modifica {number}.")
 
 
 def _read(path):
@@ -979,21 +979,21 @@ def unsafe_cut(text, spans, language):
     for _ln, start, end, body in spans:
         opener = next((o for o in COMMENT_OPENERS[language] if body.startswith(o)), None)
         if not opener:
-            return "a removed span does not start as a comment"
+            return "una parte da togliere non inizia come un commento"
         closer = COMMENT_CLOSERS.get(opener)
         if closer is None and "\n" in body:
-            return "a line comment runs over a line end"
+            return "un commento di riga prosegue oltre la fine della riga"
         if closer and (len(body) < len(opener) + len(closer) or not body.endswith(closer)):
-            return "a block comment is not closed"
+            return "un commento a blocco non è chiuso"
         if start > 0 and text[start - 1] == "\\":
-            return "a comment follows a backslash"
+            return "un commento segue una barra rovesciata"
         if opener in ("@*", "<!--") or (language == "cal" and opener == "{"):
             continue
         prefix = text[text.rfind("\n", 0, start) + 1:start]
         if closer and prefix.strip() and body.count("\n") >= LONG_INLINE_BLOCK:
-            return "a long block comment opens after code"
+            return "un commento a blocco lungo si apre dopo del codice"
         if any(_open_literal(prefix, syntax) for syntax in syntaxes):
-            return "a comment follows a string or regex still open on its line"
+            return "un commento segue una stringa o una regex ancora aperta sulla stessa riga"
     return None
 
 
@@ -1046,7 +1046,7 @@ class Judgement:
         self.unsafe = unsafe_cut(new_text, spans, language)
         if not self.unsafe and added_spans(cleaned_n, old_n, language, is_test, cleaned_full,
                                            base, old_full, base):
-            self.unsafe = "the text left after the cut reads as a new comment"
+            self.unsafe = "il testo rimasto dopo il taglio risulta un nuovo commento"
         if old_full is state or write:
             self.after = cleaned_full
 
