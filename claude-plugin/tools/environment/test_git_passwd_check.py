@@ -25,10 +25,11 @@ def git_root(base, name, nsswitch="passwd: files db\n", passwd=None):
     return root
 
 
-def run(shell, root, stamp, **env):
+def run(shell, root, stamp, trusted=None, **env):
     result = subprocess.run(
         [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT),
-         "-GitRoot", str(root), "-StampPath", str(stamp), "-ReportOnly"],
+         "-GitRoot", str(root), "-StampPath", str(stamp), "-ReportOnly",
+         "-TrustedRoots", str(trusted or root)],
         capture_output=True, text=True, timeout=60, env={**os.environ, **env})
     assert result.returncode == 0, result.stderr
     assert not result.stderr.strip(), result.stderr
@@ -60,8 +61,38 @@ def check_skipped(shell, base):
     root = git_root(base, "db", nsswitch="passwd: db\n")
     assert run(shell, root, base / "stamp") == "" and content(root) is None
     root = git_root(base, "skip")
-    for env in ({"DSC_GIT_PASSWD_DISABLE": "1"}, {"USERDNSDOMAIN": ""}, {"USERDNSDOMAIN": "ALTRO.LOCAL"}):
+    for env in ({"DSC_GIT_PASSWD_DISABLE": "1"}, {"USERDNSDOMAIN": ""}, {"USERDNSDOMAIN": "ALTRO.LOCAL"},
+                {"USERNAME": "a:b"}, {"USERNAME": "a,b"}, {"USERDOMAIN": "a\nb"}):
         assert run(shell, root, base / "stamp", **env) == "" and content(root) is None, env
+
+
+def check_values_are_never_code(shell, base):
+    planted = base / "planted"
+    for number, quote in enumerate("\'\u2018\u2019\u201a\u201b"):
+        name = f"x{quote};ni planted;{quote}y"
+        root = git_root(base, f"{number} {name}")
+        run(shell, root, base / "stamp", USERNAME=name)
+        assert content(root).startswith(name + ":*:"), quote
+        assert not planted.exists() and not Path("planted").exists(), quote
+
+
+def check_linked_folder_is_refused(shell, base):
+    real = git_root(base, "real")
+    link = base / "link"
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(real)], check=True, capture_output=True)
+    run(shell, link, base / "stamp")
+    assert content(real) is None
+
+
+def check_consent_only_for_machine_git(shell, base):
+    root = git_root(base, "other", passwd=OTHER_USER + "\n")
+    file = root / "etc" / "passwd"
+    file.chmod(stat.S_IREAD)
+    try:
+        assert run(shell, root, base / "ask", trusted=base / "elsewhere") == ""
+        assert not (base / "ask").exists()
+    finally:
+        file.chmod(stat.S_IWRITE)
 
 
 def check_consent_is_asked_once(shell, base):
@@ -98,7 +129,8 @@ def main():
     if os.name != "nt" or not os.environ.get("USERDNSDOMAIN"):
         print("skipped: needs Windows and a domain user")
         return 0
-    checks = [check_missing_file, check_other_users_are_kept, check_skipped, check_consent_is_asked_once, check_script_is_ascii]
+    checks = [check_missing_file, check_other_users_are_kept, check_skipped, check_values_are_never_code,
+              check_linked_folder_is_refused, check_consent_only_for_machine_git, check_consent_is_asked_once, check_script_is_ascii]
     with ThreadPoolExecutor(4) as pool:
         results = list(pool.map(execute, [(s, c) for s in SHELLS for c in checks]))
     for text, _ in results:
