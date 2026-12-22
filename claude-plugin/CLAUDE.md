@@ -181,7 +181,11 @@ guards included (issue #77). So `hooks/hooks.json` has **one bash entry per even
 - **SessionStart** → `tools/hooks/sessionstart.sh`: runs the BCQuality, AL tool, ALCops, npx,
   python, rules, routing, git branch policy, CLAUDE.md freshness, VS Code workspace, Business Central Issue link, waiting rule and heartbeat scripts as background jobs of that one process, each
   with its own timeout, and merges their `additionalContext` into one JSON payload (pure bash,
-  no python). `tools/environment/git-bash-check.ps1` stays a separate PowerShell hook.
+  no python). `tools/environment/git-bash-check.ps1` stays a separate PowerShell hook,
+  and so does `git-passwd-check.ps1`: Git Bash asks the domain controller who the user is at every start, which
+  hangs about 22 s out of the office without VPN and times the hooks out. The script adds the user's line to
+  Git's `etc/passwd` when missing (Windows consent, at most once a day, stamp shared by the DSC plugins;
+  `DSC_GIT_PASSWD_DISABLE=1` turns it off). Keep the script the same in bc-dev and blazor-dev.
 - **PreToolUse** (no matcher) → `tools/hooks/pretooluse.sh`: starts `metrics/alive.sh` in the
   background, then routes by `tool_name` — Read to the read-guard, Bash/PowerShell to al-go-guard,
   merge guard, read-guard and wait-guard, Write/Edit to conductor-guard, comment-guard, spec-guard
