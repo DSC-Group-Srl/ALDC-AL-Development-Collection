@@ -104,14 +104,66 @@ def _result_len(block: dict) -> int:
     return 0
 
 
-def summarize(path: str, max_lines: int = 200_000) -> dict | None:
-    """Counters for one transcript file, or None if it is missing or unreadable."""
+_RE_NOTICE = re.compile(r"<task-notification>.*?</task-notification>", re.S)
+_RE_NOTICE_ID = re.compile(r"<task-id>([A-Za-z0-9_-]{1,64})</task-id>")
+_RE_NOTICE_SUMMARY = re.compile(r"<summary>(.*?)</summary>", re.S)
+_STILL_RUNNING = "is waiting on its own background work"
+
+
+def pending_tasks(path: str) -> int:
+    """How many background tasks (agents, shell commands) the owner of this transcript launched
+    and has not been told are finished. A child that stopped only to wait for its own background
+    work is still running. 0 when the transcript is missing or unreadable."""
+    running: set[str] = set()
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                launched = '"toolUseResult"' in line
+                if not launched and "<task-notification>" not in line and '"TaskStop"' not in line:
+                    continue
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                r = d.get("toolUseResult")
+                if isinstance(r, dict):
+                    if r.get("isAsync") and r.get("agentId"):
+                        running.add(str(r["agentId"]))
+                    if r.get("backgroundTaskId"):
+                        running.add(str(r["backgroundTaskId"]))
+                    continue
+                msg = d.get("message") if isinstance(d.get("message"), dict) else {}
+                if d.get("type") == "assistant":
+                    content = msg.get("content")
+                    for b in content if isinstance(content, list) else []:
+                        if isinstance(b, dict) and b.get("name") == "TaskStop":
+                            running.discard(str((b.get("input") or {}).get("task_id")))
+                    continue
+                if d.get("type") not in ("user", "attachment"):
+                    continue
+                text = json.dumps([msg.get("content"), d.get("attachment")], ensure_ascii=False)
+                for notice in _RE_NOTICE.findall(text):
+                    tid = _RE_NOTICE_ID.search(notice)
+                    summary = _RE_NOTICE_SUMMARY.search(notice)
+                    if tid and not (summary and summary.group(1).endswith(_STILL_RUNNING)):
+                        running.discard(tid.group(1))
+    except OSError:
+        return 0
+    return len(running)
+
+
+def summarize(path: str, max_lines: int = 200_000, skip_lines: int = 0,
+              progress: dict | None = None) -> dict | None:
+    """Counters for one transcript file, or None if it is missing or unreadable. `skip_lines`
+    leaves out the lines an earlier call already counted, and any request that began in them;
+    `progress["lines"]` receives the number of complete lines read, for the next call."""
     try:
         fh = open(path, encoding="utf-8")
     except OSError:
         return None
 
     usage_by_req: dict[str, dict] = {}
+    counted: set[str] = set()
     models: Counter = Counter()
     tools: Counter = Counter()
     skills: Counter = Counter()
@@ -128,6 +180,13 @@ def summarize(path: str, max_lines: int = 200_000) -> dict | None:
             try:
                 d = json.loads(line)
             except ValueError:
+                if progress is not None and line.endswith("\n"):
+                    progress["lines"] = i + 1
+                continue
+            if progress is not None:
+                progress["lines"] = i + 1
+            if i < skip_lines:
+                counted.add(str(d.get("requestId") or ""))
                 continue
             t = _ts(d.get("timestamp"))
             if t:
@@ -140,7 +199,7 @@ def summarize(path: str, max_lines: int = 200_000) -> dict | None:
                 if m:
                     models[m.group(1)] += 1
                 u = msg.get("usage")
-                if isinstance(u, dict):
+                if isinstance(u, dict) and (not d.get("requestId") or str(d["requestId"]) not in counted):
                     key = str(d.get("requestId") or d.get("uuid") or i)
                     prev = usage_by_req.get(key)
                     if not prev or u.get("output_tokens", 0) >= prev.get("output_tokens", 0):
@@ -362,6 +421,67 @@ def project_name(cwd: str) -> str:
     return clean_name(base) or "unknown"
 
 
+def _write_lines(rows: list[dict]) -> str:
+    import tempfile
+
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as fh:
+        fh.write("".join(json.dumps(r) + "\n" for r in rows))
+    return fh.name
+
+
+def _self_test_segments() -> list[tuple[str, bool]]:
+    import os
+
+    def turn(req: str, out: int, sec: int) -> dict:
+        return {"type": "assistant", "requestId": req, "timestamp": f"2026-12-22T10:00:{sec:02d}Z",
+                "message": {"model": "claude-sonnet-5-6", "usage": {"input_tokens": 1, "output_tokens": out},
+                            "content": []}}
+
+    p = _write_lines([turn("r1", 10, 0), turn("r2", 20, 5)])
+    seen: dict = {}
+    one = summarize(p, progress=seen)
+    with open(p, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(turn("r2", 20, 6)) + "\n" + json.dumps(turn("r3", 40, 30)) + "\n")
+    two = summarize(p, skip_lines=seen["lines"], progress=seen)
+    whole = summarize(p)
+    none = summarize(p, skip_lines=seen["lines"], progress=seen)
+    os.unlink(p)
+    return [
+        ("a later stop counts only its own requests", two and two["tokens"]["output"] == 40 and two["turns"] == 1),
+        ("the stops add up to the whole transcript",
+         one and two and whole and one["tokens"]["total"] + two["tokens"]["total"] == whole["tokens"]["total"]),
+        ("the pause between two stops is not wall time", two and two["wallSeconds"] == 24.0),
+        ("a stop with nothing new counts nothing", none is None and seen["lines"] == 4),
+    ]
+
+
+def _self_test_pending() -> list[tuple[str, bool]]:
+    import os
+
+    def notice(tid: str, summary: str, kind: str) -> dict:
+        text = (f"<task-notification>\n<task-id>{tid}</task-id>\n<status>completed</status>\n"
+                f"<summary>{summary}</summary>\n</task-notification>")
+        return {"type": "user", "message": {"content": text}} if kind == "user" else \
+            {"type": "attachment", "attachment": {"type": "queued_command", "prompt": text}}
+
+    rows = [{"type": "user", "toolUseResult": {"isAsync": True, "agentId": "a1"}},
+            {"type": "user", "toolUseResult": {"isAsync": True, "agentId": "a2"}},
+            {"type": "user", "toolUseResult": {"stdout": "", "backgroundTaskId": "b1"}}]
+    steps = [([], 3), ([notice("a1", 'Agent "WP-1" finished', "attachment")], 2),
+             ([notice("a2", 'Agent "WP-2" is waiting on its own background work', "user")], 2),
+             ([notice("a2", 'Agent "WP-2" finished', "user")], 1),
+             ([{"type": "assistant", "message": {"content": [
+                 {"type": "tool_use", "name": "TaskStop", "input": {"task_id": "b1"}}]}}], 0)]
+    got = []
+    for more, _ in steps:
+        rows += more
+        p = _write_lines(rows)
+        got.append(pending_tasks(p))
+        os.unlink(p)
+    return [("pending tasks: launched, finished, waiting child, stopped", got == [n for _, n in steps]),
+            ("pending tasks: no transcript is 0", pending_tasks("no-such-file.jsonl") == 0)]
+
+
 def self_test() -> int:
     import os
     import tempfile
@@ -446,6 +566,7 @@ def self_test() -> int:
 
     shutil.rmtree(root, ignore_errors=True)
     ok = True
+    checks += _self_test_segments() + _self_test_pending()
     for name, passed in checks:
         print(f"  {'PASS' if passed else 'FAIL'}  {name}")
         ok = ok and bool(passed)

@@ -1,4 +1,11 @@
 # ALDC Core Changelog
+## [11.4.6] - 2026-12-22
+
+### Fixed
+
+- **Token totals counted several times**: a background agent stops many times and every stop sent its whole total again (94.9B tokens reported against about 27.6B used, September to December). Each `AldcPhase` now covers its own stop, with `agentRun`, `agentStop` and `cumTokensTotal`; `/bc-dev:al-metrics`, E1 and X1 also read the older rows correctly.
+- **Waiting on its own agents counted as human wait**: al-conductor stopping with background tasks still running no longer opens the human wait, so `activeSeconds` includes that time.
+
 ## [11.4.0] - 2026-12-15
 
 ### Changed

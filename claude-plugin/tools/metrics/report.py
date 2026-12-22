@@ -102,12 +102,66 @@ def _fmt(x: float | None, unit: str = "", dec: int = 0) -> str:
     return f"{x:.{dec}f}{unit}"
 
 
-def efficiency(recs: list[dict]) -> dict:
-    prices = load_prices()
+def merge_usage(a: dict, b: dict) -> dict:
+    """Two stops of one agent as one usage block: numbers add up, the model is the later one."""
+    out = dict(a)
+    for k, v in b.items():
+        if isinstance(v, dict):
+            out[k] = merge_usage(out.get(k) or {}, v)
+        elif isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[k] = (out.get(k) or 0) + v
+        elif v is not None:
+            out[k] = v
+    return out
+
+
+def _start(rec: dict) -> float | None:
+    wall = rec["usage"].get("wallSeconds")
+    try:
+        at = datetime.strptime(rec.get("ts", ""), "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return None
+    return at.timestamp() - wall if isinstance(wall, (int, float)) else None
+
+
+def usage_per_agent(recs: list[dict]) -> dict[str, list[dict]]:
+    """One usage block per agent that ran. Records with `agentRun` hold one stop each and are
+    added up. Older records repeat the agent's whole total at every stop: those that share a
+    session, an agent name and a start time are the same agent, and the largest one is kept."""
+    runs: dict[tuple, dict] = {}
+    old: dict[tuple, list[tuple[float, dict]]] = {}
     per_agent: dict[str, list[dict]] = {}
     for r in recs:
-        if r.get("usage") and r.get("agent"):
+        if not r.get("usage") or not r.get("agent"):
+            continue
+        if r.get("agentRun"):
+            key = (r["agent"], r["agentRun"])
+            runs[key] = merge_usage(runs[key], r["usage"]) if key in runs else r["usage"]
+            continue
+        at = _start(r)
+        if at is None:
             per_agent.setdefault(r["agent"], []).append(r["usage"])
+        else:
+            old.setdefault((r["agent"], r.get("session")), []).append((at, r["usage"]))
+    for (agent, _), us in runs.items():
+        per_agent.setdefault(agent, []).append(us)
+    for (agent, _), rows in old.items():
+        rows.sort(key=lambda x: x[0])
+        last = None
+        for at, us in rows:
+            mine = per_agent.setdefault(agent, [])
+            if last is not None and at - last <= 5:
+                if us.get("tokens", {}).get("total", 0) > mine[-1].get("tokens", {}).get("total", 0):
+                    mine[-1] = us
+            else:
+                mine.append(us)
+            last = at
+    return per_agent
+
+
+def efficiency(recs: list[dict]) -> dict:
+    prices = load_prices()
+    per_agent = usage_per_agent(recs)
     agents = {}
     for a, us in sorted(per_agent.items()):
         costs = [cost_usd(u.get("tokens", {}), u.get("model", ""), prices) for u in us]

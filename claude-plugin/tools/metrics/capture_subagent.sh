@@ -62,7 +62,8 @@ printf '%s' "$STDIN_JSON" | "$PY" "$script_dir/parse_subagent.py" \
   --log "$log_file" \
   >/dev/null 2>>"$log_file" || note "parser failed (non-fatal)"
 
-# al-conductor stopped. If its run is still open it is waiting on the human (a stop-and-ask, a
+# al-conductor stopped with no background task of its own still running (with one, it waits on
+# that work, and the gap is active time). If its run is still open it is waiting on the human (a stop-and-ask, a
 # background Task handing a question to the main thread): open the wait automatically, so it is
 # never counted as active work when the conductor forgets its own `AldcGate` marker. emit.py
 # drops the gate when the run already finished (AldcRun outcome set).
@@ -70,7 +71,8 @@ agent_type=$(printf '%s' "$STDIN_JSON" | grep -o '"agent_type"[[:space:]]*:[[:sp
 session_id=$(printf '%s' "$STDIN_JSON" | grep -o '"session_id"[[:space:]]*:[[:space:]]*"[A-Za-z0-9_-]*"' | head -1 | sed -E 's/.*"([A-Za-z0-9_-]+)"$/\1/')
 case "$agent_type" in
   *al-conductor)
-    [ -n "$session_id" ] && "$PY" "$script_dir/emit.py" AldcGate gate=autostop --session "$session_id"       >/dev/null 2>>"$log_file" || true ;;
+    pending=$(printf '%s' "$STDIN_JSON" | "$PY" "$script_dir/parse_subagent.py" --pending-tasks 2>>"$log_file" | tr -d '\r')
+    [ -n "$session_id" ] && [ "${pending:-0}" = "0" ] && "$PY" "$script_dir/emit.py" AldcGate gate=autostop --session "$session_id"       >/dev/null 2>>"$log_file" || true ;;
 esac
 
 exit 0

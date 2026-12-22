@@ -190,17 +190,29 @@ customEvents
 // AldcLane (one test-lane run), AldcRead (read-guard), AldcHook.
 // ===========================================================================
 
-// E1. Tokens and wall-clock per agent, per plugin version.
+// E1. Tokens and wall-clock per agent, per plugin version. One agent can stop many times. Since
+// bc-dev 11.4.6 each row holds that stop alone and carries agentRun: add the rows up. Older rows
+// repeat the agent's whole total at every stop (3.4x too much when summed): rows of one session
+// and agent with the same start time are the same agent, and the largest one counts.
 customEvents
 | where name == "AldcPhase" and isnotempty(customMeasurements.uTokensTotal)
-| summarize runs = count(),
-            avgTokens = avg(todouble(customMeasurements.uTokensTotal)),
-            avgOutput = avg(todouble(customMeasurements.uTokensOutput)),
-            avgWallS  = avg(todouble(customMeasurements.uWallSeconds)),
-            avgBuilds = avg(todouble(customMeasurements.uBuilds)),
-            wholeReads = sum(todouble(customMeasurements.uReadsWhole)),
-            rangedReads = sum(todouble(customMeasurements.uReadsRanged))
-  by agent = tostring(customDimensions.agent), version = tostring(customDimensions.pluginVersion)
+| extend agent = tostring(customDimensions.agent), version = tostring(customDimensions.pluginVersion),
+         agentRun = tostring(customDimensions.agentRun), wallS = todouble(customMeasurements.uWallSeconds)
+| extend agentKey = iff(isnotempty(agentRun), agentRun,
+                        strcat(tostring(customDimensions.session), tostring(bin(timestamp - wallS * 1s, 10s)))),
+         perStop = isnotempty(agentRun)
+| summarize tokensSum = sum(todouble(customMeasurements.uTokensTotal)), tokensMax = max(todouble(customMeasurements.uTokensTotal)),
+            outputSum = sum(todouble(customMeasurements.uTokensOutput)), outputMax = max(todouble(customMeasurements.uTokensOutput)),
+            wallSum = sum(wallS), wallMax = max(wallS),
+            buildsSum = sum(todouble(customMeasurements.uBuilds)), buildsMax = max(todouble(customMeasurements.uBuilds)),
+            wholeSum = sum(todouble(customMeasurements.uReadsWhole)), wholeMax = max(todouble(customMeasurements.uReadsWhole)),
+            rangedSum = sum(todouble(customMeasurements.uReadsRanged)), rangedMax = max(todouble(customMeasurements.uReadsRanged))
+  by agent, version, agentKey, perStop
+| summarize runs = count(), totalTokens = sum(iff(perStop, tokensSum, tokensMax)),
+            avgTokens = avg(iff(perStop, tokensSum, tokensMax)), avgOutput = avg(iff(perStop, outputSum, outputMax)),
+            avgWallS = avg(iff(perStop, wallSum, wallMax)), avgBuilds = avg(iff(perStop, buildsSum, buildsMax)),
+            wholeReads = sum(iff(perStop, wholeSum, wholeMax)), rangedReads = sum(iff(perStop, rangedSum, rangedMax))
+  by agent, version
 | extend wholeReadShare = round(wholeReads / (wholeReads + rangedReads), 2)
 | order by version desc, avgTokens desc;
 
@@ -342,8 +354,14 @@ let phaseTokens = customEvents
     | where name == "AldcPhase" and (includeExcluded or tostring(customDimensions.exclude) != "true")
     | extend runId = tostring(customDimensions.runId)
     | where isnotempty(runId)
-    | summarize phases = count(), phaseTokens = sum(todouble(customMeasurements.uTokensTotal)),
-                phaseOutputTokens = sum(todouble(customMeasurements.uTokensOutput)) by runId;
+    | extend agentRun = tostring(customDimensions.agentRun), total = todouble(customMeasurements.uTokensTotal),
+             output = todouble(customMeasurements.uTokensOutput),
+             startedAt = bin(timestamp - todouble(customMeasurements.uWallSeconds) * 1s, 10s)
+    | extend agentKey = iff(isnotempty(agentRun), agentRun,
+                            strcat(tostring(customDimensions.session), tostring(customDimensions.agent), tostring(startedAt)))
+    | summarize total = iff(isnotempty(take_any(agentRun)), sum(total), max(total)),
+                output = iff(isnotempty(take_any(agentRun)), sum(output), max(output)) by runId, agentKey
+    | summarize phases = count(), phaseTokens = sum(total), phaseOutputTokens = sum(output) by runId;
 let sessionTokens = customEvents
     | where name == "AldcSession" and (includeExcluded or tostring(customDimensions.exclude) != "true")
     | extend runId = tostring(customDimensions.runId)

@@ -245,7 +245,56 @@ def rework_event(payload: dict, msg: str) -> list[str] | None:
     return args
 
 
-def build_record(payload: dict) -> dict | None:
+STOP_STATE_KEEP_S = 30 * 86400
+
+
+def stop_usage(payload: dict, tp: str, state_dir: str) -> tuple[dict | None, dict]:
+    """The usage of this stop alone, plus agentRun/stop/cumTokens for the record. A background
+    agent stops many times over one growing transcript; counting the whole file each time sent
+    the same tokens again on every stop. `state_dir` remembers how far each agent was counted;
+    without it the whole transcript counts."""
+    import hashlib
+
+    agent_id = str(payload.get("agent_id") or os.path.splitext(os.path.basename(tp))[0])
+    key = hashlib.sha256(f"{payload.get('session_id', '')}:{agent_id}".encode()).hexdigest()[:12]
+    path = os.path.join(state_dir, f"{key}.json") if state_dir else ""
+    prev: dict = {}
+    if path:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                prev = json.load(fh)
+        except (OSError, ValueError):
+            prev = {}
+    if not isinstance(prev, dict):
+        prev = {}
+    seen: dict = {}
+    u = usage_mod.summarize(tp, skip_lines=int(prev.get("lines") or 0), progress=seen)
+    now = {"lines": int(seen.get("lines") or prev.get("lines") or 0),
+           "stop": int(prev.get("stop") or 0) + 1,
+           "tokens": int(prev.get("tokens") or 0) + int(((u or {}).get("tokens") or {}).get("total") or 0)}
+    if path:
+        save_stop_state(state_dir, path, now)
+    return u, {"agentRun": key, "stop": now["stop"], "cumTokens": now["tokens"]}
+
+
+def save_stop_state(state_dir: str, path: str, state: dict) -> None:
+    """Write one agent's counter and drop the ones untouched for STOP_STATE_KEEP_S."""
+    import time
+
+    try:
+        os.makedirs(state_dir, exist_ok=True)
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        os.replace(tmp, path)
+        for f in os.scandir(state_dir):
+            if f.name.endswith(".json") and time.time() - f.stat().st_mtime > STOP_STATE_KEEP_S:
+                os.unlink(f.path)
+    except OSError:
+        pass
+
+
+def build_record(payload: dict, state_dir: str = "") -> dict | None:
     raw_agent = str(payload.get("agent_type", ""))
     agent = short_agent(raw_agent)
     # Efficiency is measured for every subagent — ours by name, anything else as "other" —
@@ -259,10 +308,10 @@ def build_record(payload: dict) -> dict | None:
     msg = payload.get("last_assistant_message") or ""
     if not isinstance(msg, str):
         msg = ""
-    u = None
+    u, stop = None, {}
     tp = transcript_path(payload)
     if tp:
-        u = usage_mod.summarize(tp)
+        u, stop = stop_usage(payload, tp, state_dir)
         if agent:
             msg = handback_message(tp) or msg
     if not msg and not u:
@@ -285,6 +334,7 @@ def build_record(payload: dict) -> dict | None:
         rec["projectHash"] = ph
     if u:
         rec["usage"] = u
+        rec.update(stop)
     v = plugin_version()
     if v:
         rec["pluginVersion"] = v
@@ -420,6 +470,8 @@ def main() -> int:
     ap.add_argument("--out", required=False, default="")
     ap.add_argument("--log", required=False, default="")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--pending-tasks", action="store_true",
+                    help="print how many background tasks the stopped agent still has running")
     args = ap.parse_args()
 
     if args.self_test:
@@ -441,6 +493,9 @@ def main() -> int:
         return 0
     if not isinstance(payload, dict):
         return 0
+    if args.pending_tasks:
+        print(usage_mod.pending_tasks(transcript_path(payload)))
+        return 0
 
     msg = payload.get("last_assistant_message") or ""
     tp = transcript_path(payload)
@@ -455,7 +510,7 @@ def main() -> int:
         except Exception as exc:
             log(f"rework reason failed: {type(exc).__name__}")
 
-    rec = build_record(payload)
+    rec = build_record(payload, os.path.join(os.path.dirname(args.out), "agent-stops") if args.out else "")
     if rec is None:
         return 0
 
@@ -476,6 +531,37 @@ def main() -> int:
     appinsights_lane(rec, log)
     endpoint_lane(rec, log)
     return 0
+
+
+def _self_test_stops() -> list[tuple[str, bool]]:
+    import shutil
+    import tempfile
+
+    root = tempfile.mkdtemp()
+    tp, state = os.path.join(root, "agent-x.jsonl"), os.path.join(root, "agent-stops")
+
+    def grow(req: str, out: int) -> None:
+        with open(tp, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "assistant", "requestId": req, "message": {
+                "model": "claude-sonnet-5-6", "usage": {"output_tokens": out}, "content": []}}) + "\n")
+
+    payload = {"agent_id": "x", "session_id": "stop-self-test"}
+    grow("r1", 10)
+    u1, s1 = stop_usage(payload, tp, state)
+    grow("r2", 30)
+    u2, s2 = stop_usage(payload, tp, state)
+    u3, _ = stop_usage(payload, tp, state)
+    u4, s4 = stop_usage(dict(payload, agent_id="y"), tp, state)
+    shutil.rmtree(root, ignore_errors=True)
+    return [
+        ("a resumed agent sends only the new tokens",
+         u1 and u2 and (u1["tokens"]["total"], u2["tokens"]["total"]) == (10, 30)),
+        ("the stops of one agent share agentRun and count up",
+         s1["agentRun"] == s2["agentRun"] and (s1["stop"], s2["stop"], s2["cumTokens"]) == (1, 2, 40)),
+        ("a stop with no new work sends no usage", u3 is None),
+        ("another agent starts from zero", u4 and u4["tokens"]["total"] == 40 and s4["agentRun"] != s1["agentRun"]),
+        ("agentRun does not carry the agent id", "x" not in s1["agentRun"]),
+    ]
 
 
 def self_test() -> int:
@@ -666,6 +752,7 @@ def self_test() -> int:
     checks.append(("noise record dropped",
                    build_record({"agent_type": "dredd", "last_assistant_message": "hello"}) is None))
 
+    checks += _self_test_stops()
     for name, passed in checks:
         print(f"  {'PASS' if passed else 'FAIL'}  {name}")
         ok = ok and bool(passed)

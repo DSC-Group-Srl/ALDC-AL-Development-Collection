@@ -395,7 +395,12 @@ via `tools/metrics/report.py`.
 **Efficiency metrics (8.0).** The same SubagentStop record now carries a `usage` block parsed
 from the subagent's own transcript (`tools/metrics/usage.py`: tokens incl. cache, turns,
 wall-clock, tools by name, al-mcp verbs, builds, whole vs ranged reads, skills, spawns) for every
-bc-dev agent plus `other`. A `SessionEnd` hook (`session_end.py`) emits `AldcSession` — the whole
+bc-dev agent plus `other`. One row is one stop of an agent, not one agent: `agentRun` (a hash) joins the stops,
+`agentStop` numbers them, the `u*` numbers cover that stop alone and add up, and `cumTokensTotal`
+is the agent's total so far. Before 11.4.6 every stop repeated the whole total, so sums over older
+rows are too high. al-conductor stopping while its own background tasks still run is
+active time; `gate=autostop` opens the human wait only when none is running.
+A `SessionEnd` hook (`session_end.py`) emits `AldcSession` — the whole
 session incl. subagents, and tokens per changed AL line when a conductor run finished.
 `emit.py` is the script-side door: `AldcRun` (conductor), `AldcLane` (test lane), `AldcRead`
 (read-guard: `action=fixed`, `via`, `agent`), `AldcHook` (every guard decision). A subagent that

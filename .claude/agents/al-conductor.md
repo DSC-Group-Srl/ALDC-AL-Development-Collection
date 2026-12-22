@@ -360,7 +360,7 @@ chain several in one Bash call (`$EMIT … ; $EMIT …`):
 
 Every **stop and ask** below (and in §2) starts with one marker, so the time spent waiting for
 the human is not counted as work: `$EMIT AldcGate gate=<fixloop|conflict|stall|blocked|contradiction|other>`.
-When you stop with the run still open, the SubagentStop hook also opens the wait (`gate=autostop`),
+When you stop with the run still open and no background task of yours running, the SubagentStop hook also opens the wait (`gate=autostop`),
 so a forgotten marker no longer turns the human's answer time into active work; send it anyway.
 The user's answer at a stop is a decision: `kb_write` it once the run resumes (§3.3 rules).
 
