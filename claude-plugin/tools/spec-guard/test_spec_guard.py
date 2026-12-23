@@ -605,6 +605,62 @@ def test_gate_paths():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_spec_search():
+    repo = new_repo("specguard search ")
+    open_q = spec_text(questions="| Q-01 | Dead-letter retention? | Storage | | |\n", branch="feature/x")
+    clean = spec_text(branch="feature/y")
+    put_spec(repo, open_q)
+    put_spec(repo, clean, req="0050-other")
+    sub = os.path.join(repo, "src", "deep")
+    os.makedirs(sub)
+    for name, prompt in {
+        "file name only": "Run 0042-export.spec.md section 3",
+        "backticked file name": "Run `0042-export.spec.md`",
+        "partial path": "Run 0042-export/0042-export.spec.md",
+        "path without in-progress": "Run requirements/0042-export/0042-export.spec.md",
+        "backslash partial path": "Run 0042-export\\0042-export.spec.md",
+        "other case": "Run 0042-Export.spec.md",
+    }.items():
+        for agent in (CONDUCTOR, DEVELOPER):
+            out = gate(repo, agent, prompt)
+            check(f"spec search: {name} found and gated ({agent})", is_deny(out) and "Q-01" in out, out)
+    if GIT:
+        out = py("gate", task_payload(sub, CONDUCTOR, "Run 0042-export.spec.md"), sub)
+        check("spec search: found from a subfolder of the repo", is_deny(out) and "Q-01" in out, out)
+    out = gate(repo, CONDUCTOR, "Run the plan for 0042-export")
+    check("spec search: requirement name without .spec.md picks its spec", is_deny(out) and "Q-01" in out, out)
+    out = gate(repo, CONDUCTOR, "Run 0050-other.spec.md")
+    check("spec search: a complete spec passes and the path found is passed on",
+          not is_deny(out) and not is_ask(out) and "in-progress/0050-other/0050-other.spec.md" in out, out)
+    out = gate(repo, CONDUCTOR, "Run export.spec.md")
+    check("spec search: part of a file name is not a match -> ask", is_ask(out) and "export.spec.md" in out, out)
+
+    far = os.path.join(repo, "docs", "a", "b", "c", "d", "e", "f", "g")
+    os.makedirs(far)
+    with open(os.path.join(far, "far.spec.md"), "w", encoding="utf-8") as fh:
+        fh.write(open_q)
+    out = gate(repo, CONDUCTOR, "Run far.spec.md")
+    check("spec search: spec outside requirements/, deep in the repo, found", is_deny(out) and "far.spec.md" in out, out)
+
+    put_spec(repo, clean, in_progress=False)
+    out = gate(repo, CONDUCTOR, "Run 0042-export.spec.md")
+    check("spec search: two files with the same name -> ask listing both",
+          is_ask(out) and "in-progress/0042-export" in out and "requirements/0042-export" in out, out)
+    out = gate(repo, CONDUCTOR, "Run in-progress/0042-export/0042-export.spec.md")
+    check("spec search: a parent folder settles two equal names", is_deny(out) and "Q-01" in out, out)
+    if GIT:
+        subprocess.run([GIT, "checkout", "-q", "-b", "feature/x"], cwd=repo, env=ENV)
+        out = gate(repo, CONDUCTOR, "Run 0042-export.spec.md")
+        check("spec search: the Branch line settles two equal names", is_deny(out) and "Q-01" in out, out)
+
+    for name in ("far", "far.spec.md"):
+        done = subprocess.run([sys.executable, os.path.join(HERE, "spec_guard.py"), "check", name, "--plugin", PLUGIN],
+                              capture_output=True, text=True, encoding="utf-8", env=ENV, cwd=repo)
+        check(f"spec search: check {name} finds the spec", done.returncode == 1 and "Q-01" in done.stdout,
+              done.stdout + done.stderr)
+    shutil.rmtree(repo, ignore_errors=True)
+
+
 def test_old_format():
     repo = new_repo()
     put_spec(repo, old_spec_text())
@@ -772,6 +828,7 @@ def main():
     test_gate()
     test_polarity()
     test_gate_paths()
+    test_spec_search()
     test_old_format()
     test_blazor_layout()
     test_templates_clean()

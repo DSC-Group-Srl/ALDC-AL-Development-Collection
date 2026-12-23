@@ -95,6 +95,8 @@ once, in prose. They need to understand what is being decided, not decode the pl
   no recorded answer that says to exclude, or a coverage cell is empty. A spec in the old
   template (no Requirement coverage) is not blocked: it gets a one-time migrate note. Several
   candidate specs with none named, or a check that fails to run, make the hook ask.
+  A spec named without its full path is searched by file name in the whole repository; the hook
+  asks only when nothing, or more than one equal match, is found.
 
 This is wired into the routing SessionStart hook (`tools/routing/precondition_hook.sh`), which
 is what actually reaches the main thread in a consuming project.

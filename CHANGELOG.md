@@ -1,4 +1,10 @@
 # ALDC Core Changelog
+## [11.4.7] - 2026-12-23
+
+### Fixed
+
+- **Spec check without the full path**: a spec named only by file name or partial path is searched in the whole repository. Equal matches are settled by the folders written, then by the `**Branch:**` line; the check asks only when nothing or more than one match is left. `spec_guard.py check` also takes a name.
+
 ## [11.4.6] - 2026-12-22
 
 ### Fixed

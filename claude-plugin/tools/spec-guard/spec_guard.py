@@ -30,11 +30,15 @@ agents, workspace test, BC Issue check and telemetry hook names. Modes:
                                        Excluded row whose answer ref is not a recorded "exclude"
                                        answer about that part, or an empty coverage cell. An
                                        old-format spec (no Requirement coverage heading) passes,
-                                       with a migrate note once per spec per session. Several
-                                       candidate specs and none named -> ask. Internal error ->
-                                       ask, never a silent allow.
+                                       with a migrate note once per spec per session. A spec
+                                       named without its full path is searched by file name in
+                                       the whole repository; the path found is passed on in
+                                       additionalContext. No match, or several equal matches
+                                       -> ask. Several candidate specs and none named -> ask.
+                                       Internal error -> ask, never a silent allow.
     spec_guard.py check SPEC [--plugin P]
                                        prints the gate's findings for one spec (manual use).
+                                       SPEC is a path, a file name or the requirement name.
 
 Spec contract (written by the spec templates):
     ``**Branch:** `<branch>``` and ``**Source:** ...`` header lines; ``### Excluded by the user``
@@ -876,49 +880,92 @@ def _current_branch(cwd):
         return ""
 
 
-def _find_specs(top):
-    """{req}.spec.md in requirements/{req}/ or requirements/in-progress/{req}/."""
+def _all_specs(top):
+    """Every *.spec.md under top, at most 10 folders deep, build and dot folders skipped."""
     found = []
     for root, dirs, files in os.walk(top):
         depth = os.path.relpath(root, top).count(os.sep)
-        dirs[:] = [d for d in dirs if d not in ("node_modules", "bin", "obj", ".alpackages")
-                   and not d.startswith(".")] if depth < 6 else []
-        for f in files:
-            if not f.lower().endswith(".spec.md"):
-                continue
-            parent = os.path.basename(root)
-            grand = os.path.basename(os.path.dirname(root))
-            great = os.path.basename(os.path.dirname(os.path.dirname(root)))
-            if f[:-len(".spec.md")] != parent:
-                continue
-            if grand == "requirements" or (grand == "in-progress" and great == "requirements"):
-                found.append(os.path.join(root, f))
+        dirs[:] = [d for d in dirs if d not in ("node_modules", "bin", "obj")
+                   and not d.startswith(".")] if depth < 10 else []
+        found += [os.path.join(root, f) for f in files if f.lower().endswith(".spec.md")]
     return sorted(found)
+
+
+def _req_name(path):
+    return os.path.basename(path)[:-len(".spec.md")]
+
+
+def _is_requirement_spec(path):
+    """{req}.spec.md in requirements/{req}/ or requirements/in-progress/{req}/."""
+    parts = path.split(os.sep)
+    if len(parts) < 4 or parts[-2] != _req_name(path):
+        return False
+    return parts[-3] == "requirements" or parts[-4:-2] == ["requirements", "in-progress"]
+
+
+def _search_named(shown, specs):
+    """The specs with the file name written in the prompt; more matching parent folders win."""
+    want = [p.lower() for p in re.split(r"[\\/]+", shown) if p]
+    best, hits = 0, []
+    for spec in specs:
+        score = 0
+        for a, b in zip(reversed(want), reversed(spec.lower().split(os.sep))):
+            if a != b:
+                break
+            score += 1
+        if score and score >= best:
+            hits = hits + [spec] if score == best else [spec]
+            best = score
+    return hits
+
+
+def _on_branch(specs, cwd):
+    branch = _current_branch(cwd)
+    if not branch:
+        return []
+    return [s for s in specs if f"**Branch:** `{branch}`" in (_read(s) or "")[:8000]]
+
+
+def _mentioned(prompt, specs):
+    """The specs whose requirement name stands in the prompt as a whole word."""
+    return [s for s in specs
+            if re.search(r"(?<![\w-])" + re.escape(_req_name(s)) + r"(?![\w-])", prompt or "", re.IGNORECASE)]
 
 
 def locate_spec(prompt, cwd):
     """(spec, candidates, unresolved name).
 
-    A spec the prompt names wins; a named spec that is not a file -> (None, [], name). Else the
-    only spec, or the one whose **Branch:** is the checked-out branch; several and none
-    selected -> (None, candidates, None).
+    A spec the prompt names wins: the path as written, else its file name searched in the whole
+    repository, equal matches settled by the **Branch:** line. No match -> (None, [], name),
+    several -> (None, matches, name). No *.spec.md named: the only spec, the one whose
+    **Branch:** is the checked-out branch, or the one whose requirement name the prompt
+    mentions; several and none selected -> (None, candidates, None).
     """
     named = named_specs(prompt, cwd)
     for _shown, path in named:
         if path:
             return path, [path], None
+    everything = _all_specs(os.path.normpath(_git_root(cwd) or cwd))
+    unclear = None
+    for shown, _path in named:
+        hits = _search_named(shown, everything)
+        if len(hits) > 1:
+            mine = _on_branch(hits, cwd)
+            if len(mine) != 1:
+                unclear = unclear or (None, hits, shown)
+                continue
+            hits = mine
+        if hits:
+            return hits[0], hits, None
     if named:
-        return None, [], named[0][0]
-    top = _git_root(cwd) or cwd
-    specs = _find_specs(top)
+        return unclear or (None, [], named[0][0])
+    specs = [s for s in everything if _is_requirement_spec(s)]
     if len(specs) == 1:
         return specs[0], specs, None
     if len(specs) > 1:
-        branch = _current_branch(cwd)
-        if branch:
-            mine = [s for s in specs if f"**Branch:** `{branch}`" in (_read(s) or "")[:8000]]
-            if len(mine) == 1:
-                return mine[0], specs, None
+        for picked in (_on_branch(specs, cwd), _mentioned(prompt, specs)):
+            if len(picked) == 1:
+                return picked[0], specs, None
         return None, specs, None
     return None, [], None
 
@@ -971,15 +1018,21 @@ def gate_hook(plugin, event):
         return 0
     prefix = PLUGINS[plugin]["prefix"]
     spec, candidates, missing = locate_spec(prompt, cwd)
+    listed = ", ".join(_rel(c, cwd) for c in candidates[:8])
+    more = f" (+{len(candidates) - 8} altre)" if len(candidates) > 8 else ""
+    if missing and candidates:
+        return _ask(plugin, event, "several-specs",
+                    f"{prefix} gate: il brief cita {missing} e nella cartella ci sono più spec con quel nome: "
+                    f"{listed}{more}. Consenti solo se il lancio può partire senza il controllo della spec; "
+                    "altrimenti rifiuta e rilancia indicando quale.", len(prompt))
     if missing:
         return _ask(plugin, event, "spec-not-found",
-                    f"{prefix} gate: il brief cita {missing}, ma da {cwd.replace(os.sep, '/')} quel file non esiste. "
+                    f"{prefix} gate: il brief cita {missing}, ma quel file non esiste, nemmeno cercando il nome "
+                    f"in tutta la cartella del repository (da {cwd.replace(os.sep, '/')}). "
                     "Consenti solo se il lancio può partire senza il controllo della spec; altrimenti "
-                    "rifiuta e rilancia con il percorso completo della spec.", len(prompt))
+                    "rifiuta e rilancia con il nome giusto della spec.", len(prompt))
     if not spec:
         if len(candidates) > 1:
-            listed = ", ".join(_rel(c, cwd) for c in candidates[:8])
-            more = f" (+{len(candidates) - 8} altre)" if len(candidates) > 8 else ""
             return _ask(plugin, event, "several-specs",
                         f"{prefix} gate: il brief non cita nessuna spec e nessuna ha questo branch nella riga "
                         f"**Branch:**; candidate: {listed}{more}. Consenti solo se questo lancio non ha "
@@ -991,16 +1044,24 @@ def gate_hook(plugin, event):
         return _ask(plugin, event, "internal-error",
                     f"{prefix} gate: impossibile leggere {_rel(spec, cwd)}. Decidi tu se il lancio può partire.",
                     len(prompt))
+    searched = bool(SPEC_END_RE.search(prompt)) and not any(p for _s, p in named_specs(prompt, cwd))
+    located = (f"{prefix} gate: the spec named in the brief is {spec.replace(os.sep, '/')} "
+               "(found by file name)." if searched else "")
     if not is_new_format(text):
         if _first_time(str(event.get("session_id") or ""), spec):
             emit(plugin, PLUGINS[plugin]["gate_hook"], "warn", "old-template", _agent(event), len(prompt))
             _out("PreToolUse", additionalContext=(
                 f"{prefix} gate: {_rel(spec, cwd)} uses the old template (no Requirement coverage / "
-                f"recorded answers). Migrate it with {PLUGINS[plugin]['spec_cmd']} before the next run."))
+                f"recorded answers). Migrate it with {PLUGINS[plugin]['spec_cmd']} before the next run."
+                + (" " + located if located else "")))
+        elif located:
+            _out("PreToolUse", additionalContext=located)
         return 0
     answers = load_answers(answers_paths(plugin, cwd, spec))
     found = [f for f in findings(text, answers, plugin, is_spec=True) if f[0] != "no-bc-issue"]
     if not found:
+        if located:
+            _out("PreToolUse", additionalContext=located)
         return 0
     rows = "; ".join(m for _, m in found[:8])
     more = f" (+{len(found) - 8} altri)" if len(found) > 8 else ""
@@ -1016,6 +1077,16 @@ def gate_hook(plugin, event):
 
 
 def check(path, plugin):
+    if not os.path.isfile(path):
+        name = path if path.lower().endswith(".spec.md") else path + ".spec.md"
+        cwd = os.getcwd()
+        hits = _search_named(name, _all_specs(os.path.normpath(_git_root(cwd) or cwd)))
+        if len(hits) > 1:
+            print(f"several specs match {path}: " + ", ".join(_rel(h, cwd) for h in hits))
+            return 2
+        if hits:
+            path = hits[0]
+            print(f"spec: {_rel(path, cwd)}")
     text = _read(path)
     if text is None:
         print(f"cannot read {path}")
