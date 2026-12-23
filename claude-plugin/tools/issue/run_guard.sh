@@ -29,7 +29,8 @@
 # is not a recorded "exclude" answer about that part (.dsc/answers.jsonl), or an empty
 # requirement-coverage cell. It also covers an al-developer launch whose prompt names a *.spec.md
 # (only bc-dev's own agents: blazor-dev gates its own). It asks (never allows silently) when it
-# fails, when several specs are candidates and none is named, or when the named spec is missing.
+# fails, when several specs are candidates and none is named, or when the named spec is not
+# found anywhere in the repository (a name without its full path is searched).
 # An old-template spec passes with a migrate note (additionalContext), printed with this guard's
 # allow. Without python it is skipped. Kill switch: ALDC_SPEC_GUARD_DISABLE=1.
 # Self-test: python tools/spec-guard/test_spec_guard.py (also covers this script).
