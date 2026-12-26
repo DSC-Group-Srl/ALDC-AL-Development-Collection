@@ -1,4 +1,10 @@
 # ALDC Core Changelog
+## [11.4.8] - 2026-12-27
+
+### Fixed
+
+- **Business Central reads were blocked**: the Business Central MCP server now has `bc_actions_read` and `bc_actions_write` in place of `bc_actions_invoke`, and bc-guard denied both as unknown tools, so no Issue could be found or linked. `bc_actions_read` runs `List_` actions only; `bc_actions_write` takes only the object ID range claim, which still asks the user; everything else stays denied. `bc_actions_invoke` works as before on servers not yet updated.
+
 ## [11.4.7] - 2026-12-23
 
 ### Fixed

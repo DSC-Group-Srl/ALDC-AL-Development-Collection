@@ -161,6 +161,17 @@ pre "bc notes and files are List_ actions (silent)" SILENT "$(bc bc_actions_invo
 pre "bc claim a product range -> ask" ASK "$(bc bc_actions_invoke '{"ActionName":"Create_ProductRangeClaim_PAG75115","RequestParameters":"{\\"idsNeeded\\":50}"}')" "approva una volta sola"
 pre "bc free a product range denied" DENY "$(bc bc_actions_invoke '{"ActionName":"MarkAsFree_ProductRanges_PAG75114","RequestParameters":"{}"}')" "non ci scrive mai"
 pre "bc claim only in the parameters denied" DENY "$(bc bc_actions_invoke '{"RequestParameters":"{\\"x\\":\\"Create_ProductRangeClaim_PAG75115\\"}","ActionName":"Create_Issue_PAG75105"}')" "non ci scrive mai"
+pre "bc_actions_read List_ allowed (silent)" SILENT "$(bc bc_actions_read '{"ActionName":"List_Issues_PAG75105","RequestParameters":"{\"top\":5}"}')"
+pre "bc_actions_write claim a product range -> ask" ASK "$(bc bc_actions_write '{"ActionName":"Create_ProductRangeClaim_PAG75115","RequestParameters":"{\"idsNeeded\":50}"}')" "approva una volta sola"
+for t in bc_actions_read bc_actions_write; do
+  for a in Create_Issue_PAG75105 Modify_Issue_PAG75105 Delete_Issue_PAG75105 Post_SalesInvoice_PAG30012 MarkAsFree_ProductRanges_PAG75114; do
+    pre "$t $a denied" DENY "$(bc "$t" "{\"ActionName\":\"$a\",\"RequestParameters\":\"{}\"}")" "non ci scrive mai"
+  done
+  pre "$t without an action name denied" DENY "$(bc "$t" '{"RequestParameters":"{}"}')" "non ci scrive mai"
+  pre "$t allowed actions only in the parameters denied" DENY "$(bc "$t" '{"RequestParameters":"{\"ActionName\":\"List_Issues_PAG75105\",\"x\":\"Create_ProductRangeClaim_PAG75115\"}","ActionName":"Create_Issue_PAG75105"}')" "non ci scrive mai"
+done
+pre "bc_actions_read claim denied, sent to bc_actions_write" DENY "$(bc bc_actions_read '{"ActionName":"Create_ProductRangeClaim_PAG75115","RequestParameters":"{\"idsNeeded\":50}"}')" "tool sbagliato"
+pre "bc_actions_write List_ denied, sent to bc_actions_read" DENY "$(bc bc_actions_write '{"ActionName":"List_Issues_PAG75105","RequestParameters":"{}"}')" "tool sbagliato"
 pre "dsc-timesheet's own BC connection is not touched" SILENT \
   '{"session_id":"bc1","tool_name":"mcp__plugin_dsc-timesheet_businesscentral__bc_actions_invoke","tool_input":{"ActionName":"Create_TimesheetLineRequest_PAG52089","RequestParameters":"{}"}}'
 out="$(bc bc_actions_invoke '{"ActionName":"Create_Issue_PAG75105","RequestParameters":"{}"}' | ALDC_BC_GUARD_DISABLE=1 bash "$PRE")"

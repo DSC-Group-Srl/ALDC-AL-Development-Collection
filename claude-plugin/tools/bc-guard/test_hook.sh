@@ -25,15 +25,21 @@ run() {
 BC='{"session_id":"s","tool_name":"mcp__plugin_bc-dev_businesscentral__bc_actions_invoke","tool_input":{"ActionName":"Create_Issue_PAG75105","RequestParameters":"{}"}}'
 run bc-guard/pretooluse_hook.sh "$BC" "bc-guard deny write-action"
 run bc-guard/pretooluse_hook.sh '{"session_id":"s","tool_name":"mcp__plugin_bc-dev_businesscentral__bc_actions_invoke","tool_input":{"ActionName":"Create_ProductRangeClaim_PAG75115"}}' "bc-guard ask range-claim"
+run bc-guard/pretooluse_hook.sh '{"session_id":"s","tool_name":"mcp__plugin_bc-dev_businesscentral__bc_actions_read","tool_input":{"ActionName":"Create_Issue_PAG75105","RequestParameters":"{}"}}' "bc-guard deny write-action"
+run bc-guard/pretooluse_hook.sh '{"session_id":"s","tool_name":"mcp__plugin_bc-dev_businesscentral__bc_actions_write","tool_input":{"ActionName":"Create_Issue_PAG75105","RequestParameters":"{}"}}' "bc-guard deny write-action"
+run bc-guard/pretooluse_hook.sh '{"session_id":"s","tool_name":"mcp__plugin_bc-dev_businesscentral__bc_actions_write","tool_input":{"ActionName":"Create_ProductRangeClaim_PAG75115","RequestParameters":"{}"}}' "bc-guard ask range-claim"
+run bc-guard/pretooluse_hook.sh '{"session_id":"s","tool_name":"mcp__plugin_bc-dev_businesscentral__bc_actions_write","tool_input":{"ActionName":"List_Issues_PAG75105","RequestParameters":"{}"}}' "bc-guard deny wrong-tool"
 run bc-guard/pretooluse_hook.sh '{"session_id":"s","tool_name":"mcp__plugin_bc-dev_businesscentral__bc_x","tool_input":{}}' "bc-guard deny unknown-tool"
 run conductor-guard/pretooluse_hook.sh '{"agent_type":"bc-dev:al-conductor","agent_id":"x","tool_name":"Write","tool_input":{"file_path":"/a/b.al","content":"x"}}' "conductor-guard deny code-edit"
 run main-thread-guard/pretooluse_hook.sh '{"session_id":"s","tool_name":"Write","tool_input":{"file_path":"/a/b.al","content":"x"}}' "main-thread-guard deny code-edit"
 run al-go-guard/pretooluse_hook.sh '{"session_id":"s","tool_name":"Bash","tool_input":{"command":"gh workflow run \"Create release\""}}' "al-go-guard fix missing-inputs"
 run al-go-guard/pretooluse_hook.sh '{"session_id":"s","tool_name":"Bash","tool_input":{"command":"gh workflow run PublishToAppSource.yaml -f GoLive=false"}}' "al-go-guard deny explicit-false"
 
-: > "$LOG"
-out="$(printf '%s' '{"session_id":"s","tool_name":"mcp__plugin_bc-dev_businesscentral__bc_actions_invoke","tool_input":{"ActionName":"List_Issues_PAG75105"}}' | bash "$T/tools/bc-guard/pretooluse_hook.sh")"
-[ -z "$out" ] && [ ! -s "$LOG" ] && echo "ok   an allowed call records nothing" || { echo "FAIL allowed call recorded '$(cat "$LOG")'"; FAIL=1; }
+for t in bc_actions_read bc_actions_invoke; do
+  : > "$LOG"
+  out="$(printf '%s' '{"session_id":"s","tool_name":"mcp__plugin_bc-dev_businesscentral__'"$t"'","tool_input":{"ActionName":"List_Issues_PAG75105"}}' | bash "$T/tools/bc-guard/pretooluse_hook.sh")"
+  [ -z "$out" ] && [ ! -s "$LOG" ] && echo "ok   an allowed $t call records nothing" || { echo "FAIL allowed $t call recorded '$(cat "$LOG")' (out: ${out:0:120})"; FAIL=1; }
+done
 
 rm -f "$T/tools/metrics/hook_event.sh"
 out="$(printf '%s' "$BC" | bash "$T/tools/bc-guard/pretooluse_hook.sh")"
