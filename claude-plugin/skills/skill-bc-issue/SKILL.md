@@ -20,7 +20,7 @@ bc-dev makes on it, claiming an AppSource object ID range, is `skill-app-id-rang
 | Server | `businesscentral` in the plugin's `.mcp.json` → tools `mcp__plugin_bc-dev_businesscentral__*` |
 | Target | DSC tenant, environment `Production`, company `DSC GROUP SRL`, configuration `OPERATIONS` |
 | Sign-in | the developer's own DSC account: `/mcp` → `businesscentral` → authenticate (once) |
-| Tools | `bc_actions_search` → `bc_actions_describe` → `bc_actions_invoke` |
+| Tools | `bc_actions_search` → `bc_actions_describe` → `bc_actions_read` (`bc_actions_invoke` on a server not yet updated) |
 | Guard | `tools/bc-guard/`: only `List_*` actions run; every write is denied (bar the range claim of `skill-app-id-range`, which asks the user) |
 
 It is the same Business Central the `dsc-timesheet` plugin uses, on a separate connection, so
