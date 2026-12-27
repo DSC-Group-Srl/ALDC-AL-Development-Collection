@@ -1,6 +1,6 @@
 ---
 name: skill-bc-issue
-description: "Link a piece of bc-dev work to its Issue in DSC's own Business Central (Customer > Project > Task > Issue) through the read-only `businesscentral` MCP connection, and read the estimate, booked hours, Markdown notes and attached Teams/SharePoint files already recorded on it. Use at the start of any activity (spec, conductor run, LOW change, triage of a ticket) to find and record the Issue, when a spec or a conductor run needs the Issue's estimate, when the analysis or the requirements of the work are on the Issue rather than in the repo (its notes, the documents attached to it), and whenever the user gives an Issue number or reference (issueListRef, 'IL 1234', 'la issue di ...'). The link makes telemetry, estimates and DSC's prediction model join on the Issue."
+description: "Link a piece of bc-dev work to its Issue in DSC's own Business Central (Customer > Project > Task > Issue) through the `businesscentral` MCP connection, read the estimate, booked hours, Markdown notes and attached Teams/SharePoint files already recorded on it, and leave the work note on it (what is done, what is missing, which problems came up). Use at the start of any activity (spec, conductor run, LOW change, triage of a ticket) to find and record the Issue, when a spec or a conductor run needs the Issue's estimate, when the analysis or the requirements of the work are on the Issue rather than in the repo (its notes, the documents attached to it), whenever the user gives an Issue number or reference (issueListRef, 'IL 1234', 'la issue di ...'), and when a hook or the user asks for the note on the Issue ('nota sulla issue'). The link makes telemetry, estimates and DSC's prediction model join on the Issue."
 ---
 
 # Skill: link the work to its Business Central Issue
@@ -10,8 +10,9 @@ what the same activity costs an agent (tokens, minutes, fix loops). The two only
 session knows **which Issue it is working on**. This skill is how it finds out, records it, and
 reads the Issue's numbers back.
 
-Everything here is **read-only**. The connection is DSC's production company. (The one write
-bc-dev makes on it, claiming an AppSource object ID range, is `skill-app-id-range`.)
+Everything here is **read-only**, bar the work note of §5. The connection is DSC's production
+company. (The other write bc-dev makes on it, claiming an AppSource object ID range, is
+`skill-app-id-range`.)
 
 ## The connection
 
@@ -20,8 +21,8 @@ bc-dev makes on it, claiming an AppSource object ID range, is `skill-app-id-rang
 | Server | `businesscentral` in the plugin's `.mcp.json` → tools `mcp__plugin_bc-dev_businesscentral__*` |
 | Target | DSC tenant, environment `Production`, company `DSC GROUP SRL`, configuration `OPERATIONS` |
 | Sign-in | the developer's own DSC account: `/mcp` → `businesscentral` → authenticate (once) |
-| Tools | `bc_actions_search` → `bc_actions_describe` → `bc_actions_read` (`bc_actions_invoke` on a server not yet updated) |
-| Guard | `tools/bc-guard/`: only `List_*` actions run; every write is denied (bar the range claim of `skill-app-id-range`, which asks the user) |
+| Tools | `bc_actions_search` → `bc_actions_describe` → `bc_actions_read`; `bc_actions_write` only for §5 (`bc_actions_invoke` for both on a server not yet updated) |
+| Guard | `tools/bc-guard/`: only `List_*` actions run; every write is denied, bar the work note of §5 and the range claim of `skill-app-id-range`, which asks the user |
 
 It is the same Business Central the `dsc-timesheet` plugin uses, on a separate connection, so
 the two never get in each other's way. If the tools are **not connected** (not signed in, a
@@ -291,14 +292,74 @@ What to do with them:
   in the diagnosis.
 - **They disagree with the request** → say so and ask; don't pick one silently.
 
+## 5. Leave the work note on the Issue
+
+When a stretch of work on the linked Issue ends, bc-dev leaves a note on it by itself: what is
+done, what is missing, which problems came up. Whoever opens the Issue sees how it is going
+without asking anybody. You don't have to remember it: when the developer has committed
+something since the last note, a hook asks you for one at the end of the turn, at most every
+4 hours. Write it also when the developer asks. On the Issue this session is linked to, it goes
+out without asking anybody.
+
+**a. Write it** in Italian, for a colleague who does not read code. A few lines, 2,000
+characters at most:
+
+```text
+**Stato al <data di oggi>**
+**Fatto:** cosa funziona adesso e prima no, e se è stato provato
+**Manca:** cosa resta da fare, oppure "niente"
+**Problemi:** cosa ha fermato il lavoro e cosa serve per andare avanti, oppure "nessuno"
+```
+
+- Cover the work since the date the hook gives (the last note): this session, and
+  `git log --since` for what was committed before it.
+- Facts about the work, never opinions about people. What you did not check is "non provato".
+- No passwords, keys, tokens or personal data. Business Central refuses a text that looks like
+  it contains a password or a key.
+- None of the new commits is about this Issue → no note: say so in one line and stop.
+
+**b. Save it.** The note stays on this PC until Business Central confirms it, so it is never
+lost:
+
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/tools/issue/note.py" save --issue <entryNo> <<'NOTA'
+**Stato al …**
+…
+NOTA
+```
+
+It prints one line for each note to send: the ones still waiting from before, then this one.
+Asked only to send the waiting ones → run `note.py waiting` instead.
+
+**c. Send each line** with `bc_actions_write`, nothing else in the call or the guard denies it:
+
+| Parameter | Value |
+|---|---|
+| `ActionName` | `Create_IssueNoteRequest_PAG75123` |
+| `RequestParameters` | the printed line, exactly as it is |
+
+The same line sent twice writes one note. When a line is for another Issue, or this session is
+not linked to one (usually a note left from another day), the guard asks the developer before it
+goes out, showing the Issue and the first words. Don't ask yourself as well.
+
+**d. Tell the developer** in one line, in Italian, and never hold their work up for it:
+
+| What happened | What you do | What you say |
+|---|---|---|
+| It was sent | — | `Nota scritta sulla Issue <issueListRef>.` |
+| Not connected, no such action, no answer, credits used up | stop at the first one, don't try again | `La nota è salvata su questo PC e parte la prossima volta.` When it is not connected, add how: `/mcp` → `businesscentral` → authenticate |
+| The developer did not approve it | `note.py refused <requestId>`: the text stays on this PC and is not sent again | — |
+| Refused: the text seems to contain a password or a key | `note.py refused <requestId>`, take it out, save it again | — |
+| Refused for any other reason (the Issue does not exist, the user has no employee code, …) | `note.py refused <requestId>`: the text stays on this PC and is not sent again | what Business Central answered |
+
 ## Rules
 
-- **Read-only.** No `Create_`, `Modify_`, `Delete_` or bound action, ever — the guard denies
-  them, and working around it is not an option. What should be written, a person writes in BC.
-  You read notes and files; you never add, change or attach one.
+- **Read-only, bar the work note.** No other `Create_`, `Modify_`, `Delete_` or bound action,
+  ever — the guard denies them, and working around it is not an option. What else should be
+  written, a person writes in BC. You never change a note, and never add or attach a file.
 - **Timesheet lines are not yours.** That is the `dsc-timesheet` plugin.
 - **Few calls.** One or two queries find an Issue, two more read its notes and file list.
   Don't page through the lists.
 - **Nothing customer-specific leaves the session.** Issue descriptions, customer names, hours,
-  note text and file names stay in the conversation and the spec; telemetry gets the number
-  only. Never paste a note into a GitHub issue, a commit message or a plugin-feedback report.
+  note text and file names stay in the conversation, the spec and the Issue itself; telemetry
+  gets the number only. Never paste a note into a GitHub issue, a commit message or a plugin-feedback report.

@@ -19,7 +19,7 @@ trap 'rm -rf "$T"' EXIT
 export TMPDIR="$T"
 # Nothing a test does may reach telemetry or the user's real state.
 export ALDC_METRICS_EXCLUDE=1 ALDC_METRICS_APPINSIGHTS_DISABLE=1 ALDC_READ_GUARD_NO_METRICS=1
-export CLAUDE_PLUGIN_DATA="$T/plugin-data" ALDC_LIVE_DIR="$T/live"
+export CLAUDE_PLUGIN_DATA="$T/plugin-data" ALDC_LIVE_DIR="$T/live" ALDC_ISSUE_NOTES_DIR="$T/issue-notes"
 export ALDC_FRESHDESK_DIR="$T/freshdesk"
 unset ALDC_READ_GUARD_DISABLE ALDC_MAIN_THREAD_GUARD_DISABLE ALDC_FAST_PATH_DISABLE ALDC_SESSIONSTART_SCRIPTS
 unset ALDC_FRESHDESK_GUARD_DISABLE ALDC_FRESHDESK_SESSION_LIMIT ALDC_FRESHDESK_GUARD_NO_METRICS
@@ -145,7 +145,7 @@ for _ in $(seq 1 50); do [ -f "$T/live/.alive-alive-1" ] && break; sleep 0.1; do
   || bad "alive.sh (output='${out:0:80}', stamp present: $([ -f "$T/live/.alive-alive-1" ] && echo yes || echo no))"
 
 echo
-echo "=== pretooluse.sh: bc-guard (DSC Business Central is read-only) ==="
+echo "=== pretooluse.sh: bc-guard (DSC Business Central is read-only, bar two writes) ==="
 BCT=mcp__plugin_bc-dev_businesscentral__
 bc() { printf '{"session_id":"bc1","tool_name":"%s%s","tool_input":%s}' "$BCT" "$1" "$2"; }
 pre "bc search allowed (silent)" SILENT "$(bc bc_actions_search '{"SearchText":"issue","SearchMode":"keyword","ActionType":["List"]}')"
@@ -172,6 +172,14 @@ for t in bc_actions_read bc_actions_write; do
 done
 pre "bc_actions_read claim denied, sent to bc_actions_write" DENY "$(bc bc_actions_read '{"ActionName":"Create_ProductRangeClaim_PAG75115","RequestParameters":"{\"idsNeeded\":50}"}')" "tool sbagliato"
 pre "bc_actions_write List_ denied, sent to bc_actions_read" DENY "$(bc bc_actions_write '{"ActionName":"List_Issues_PAG75105","RequestParameters":"{}"}')" "tool sbagliato"
+if [ -n "$PY" ]; then
+  saved="$(printf 'Fatto: prova' | "$PY" "$TOOLS/issue/note.py" save --issue 4821 | "$PY" -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()),end="")')"
+  saved="$(bc bc_actions_write "{\"ActionName\":\"Create_IssueNoteRequest_PAG75123\",\"RequestParameters\":$saved}")"
+  mkdir -p "$T/live"; printf 4821 > "$T/live/bc-note-0001.issue"
+  pre "bc work note on the session's own Issue goes out without asking" ALLOW "${saved/bc1/bc-note-0001}" "nota di lavoro"
+  pre "bc work note from a session without an Issue -> ask" ASK "$saved" "va sulla Issue 4821"
+fi
+pre "bc work note never saved denied (more in tools/bc-guard/test_hook.sh)" DENY "$(bc bc_actions_write '{"ActionName":"Create_IssueNoteRequest_PAG75123","RequestParameters":"{}"}')" "non è una nota salvata"
 pre "dsc-timesheet's own BC connection is not touched" SILENT \
   '{"session_id":"bc1","tool_name":"mcp__plugin_dsc-timesheet_businesscentral__bc_actions_invoke","tool_input":{"ActionName":"Create_TimesheetLineRequest_PAG52089","RequestParameters":"{}"}}'
 out="$(bc bc_actions_invoke '{"ActionName":"Create_Issue_PAG75105","RequestParameters":"{}"}' | ALDC_BC_GUARD_DISABLE=1 bash "$PRE")"

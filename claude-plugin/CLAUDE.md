@@ -156,7 +156,7 @@ The AL toolchain is the **AL command-line tool (ALTool / `al`)**, installable as
 | **Run tests** | Only through the **test lane** (`bc-dev:skill-test-lane`, `tools/testlane/lane.py`): the user picks the environment from `.vscode/launch.json` (none usable → add one, or accept *tests not executed*); a lock serializes the one shared environment across parallel work packages and sessions. The AL CLI lower-cases its options, so the lane targets an environment via a single-configuration scratch `launch.json` + `--project`. No usable environment and the repo has `.AL-Go/localDevEnv.ps1` → `bc-dev:skill-al-go-devenv` creates a local container non-interactively (one UAC click) and registers its credentials where the AL CLI reads them (`tools/testlane/save-onprem-credentials.ps1`). |
 | **Auth (cloud/AAD)** | **al-mcp** `al_auth_login`/`al_auth_logout`, or `Bash: al auth login`/`logout`. Usually unnecessary — `al_downloadsymbols`/`al_publish`/`al_run_tests` default to `useInteractiveLogin=true` and handle it inline. |
 | **Freshdesk tickets** (dsc-group.freshdesk.com) | **freshdesk** MCP (`mcp__plugin_bc-dev_freshdesk__*`), opt-in via the developer's own `FRESHDESK_API_KEY` — load `bc-dev:skill-freshdesk` first (setup, call budget, read/note templates). Read one ticket by number, once; write only confirmed private notes, never a reply. `tools/freshdesk-guard/` enforces the allowlist and the per-session cap. |
-| **DSC's own Business Central** (Issues, Tasks, Projects, booked hours, an Issue's Markdown notes and attached files, AppSource object ID ranges) | **businesscentral** MCP (`mcp__plugin_bc-dev_businesscentral__*`): DSC tenant, `Production`, company `DSC GROUP SRL`, configuration `OPERATIONS`, the developer's own sign-in. **Read-only** (`tools/bc-guard/` denies everything but `List_` actions), with one confirmed write. Load `bc-dev:skill-bc-issue` first: it finds the Issue a piece of work belongs to, links the session to it (`emit.py AldcIssue`) and reads the estimate, booked hours, Markdown notes and attached Teams/SharePoint files on it (file list and link; the content needs a Microsoft 365 connector or the user). `bc-dev:skill-app-id-range` claims the object ID range of an AppSource app from the Product Ranges register — the guard turns that one call into a user prompt. Never a customer's Business Central. |
+| **DSC's own Business Central** (Issues, Tasks, Projects, booked hours, an Issue's Markdown notes and attached files, AppSource object ID ranges) | **businesscentral** MCP (`mcp__plugin_bc-dev_businesscentral__*`): DSC tenant, `Production`, company `DSC GROUP SRL`, configuration `OPERATIONS`, the developer's own sign-in. **Read-only** (`tools/bc-guard/` denies everything but `List_` actions), with two writes: the work note on an Issue and the range claim. Load `bc-dev:skill-bc-issue` first: it finds the Issue a piece of work belongs to, links the session to it (`emit.py AldcIssue`), reads the estimate, booked hours, Markdown notes and attached Teams/SharePoint files on it (file list and link; the content needs a Microsoft 365 connector or the user) and leaves the work note on it. `bc-dev:skill-app-id-range` claims the object ID range of an AppSource app from the Product Ranges register — the guard turns that one call into a user prompt. Never a customer's Business Central. |
 | **Code outside the workspace** (a dependency app, the customer's other apps, standard BC) | **DSC Code Reader** — DSC's organisation connector (`mcp__claude_ai_Code_Reader_DSC__*`), not a plugin server: load `bc-dev:skill-code-reader`. Read-only by rule; its issue tools are never used. Not connected → `skill-gitcloner`. The same connector serves the **shared knowledge base** (`kb_search` first; `kb_write` silently, plan then commit, every decision taken with the user with its reason and the alternatives turned down, design choices, conventions, root causes and fixes, workarounds, scope cuts, rule changes, what did not work — right when it is settled and at the end of each wave, plan, triage or task). An agent without KB write tools ends its report with a `### KB` section; its caller (the main thread for a top-level agent) writes those lines. Rules in `skill-code-reader`. |
 | **Debug / snapshot / CPU profile** | **VS Code only** (AL debugger, snapshot debugging, CPU profiler) — a human step, not an agent tool on this surface. |
 
@@ -195,8 +195,8 @@ guards included (issue #77). So `hooks/hooks.json` has **one bash entry per even
   to `freshdesk-guard` (allowlist, per-session cap, `createTicketNote` → human ask, private
   only; kill switch `ALDC_FRESHDESK_GUARD_DISABLE=1`), `mcp__plugin_bc-dev_businesscentral__*`
   to `bc-guard` (only `List_` actions run on DSC's Business Central; `Create_ProductRangeClaim`
-  → human ask; kill switch
-  `ALDC_BC_GUARD_DISABLE=1`), Task/Agent to `issue/run_guard.sh` (a conductor run starts
+  → human ask; a saved work note, `Create_IssueNoteRequest` → runs on the session's own Issue,
+  human ask on any other; kill switch `ALDC_BC_GUARD_DISABLE=1`), Task/Agent to `issue/run_guard.sh` (a conductor run starts
   only once the Business Central Issue was asked; kill switch
   `ALDC_ISSUE_RUN_GUARD_DISABLE=1`), Monitor to `wait-guard`, and other tools to `wait-guard`
   only while a wait is armed (`tools/wait-guard/`; kill switch `DSC_WAIT_GUARD_DISABLE=1`).
@@ -217,8 +217,12 @@ guards included (issue #77). So `hooks/hooks.json` has **one bash entry per even
   `Bash|PowerShell` → `tools/hooks/posttooluse_shell.sh` (runs the wait-guard post hook, which
   arms the agent for 30 minutes when a command is moved to the background, and the AL-Go
   `startup_failure_hint.sh`, and merges their contexts); `Edit|MultiEdit|Write` →
-  `tools/metrics/rework_hook.sh`; `AskUserQuestion` → `tools/spec-guard/answers_hook.sh`
+  `tools/metrics/rework_hook.sh`; the two write tools of `businesscentral` →
+  `tools/issue/note_hook.sh confirm` (a work note Business Central has confirmed is deleted from
+  the PC); `AskUserQuestion` → `tools/spec-guard/answers_hook.sh`
   (records each answer as `A-<n>` in `.dsc/answers.jsonl`, shared with blazor-dev; only the hook may write it, an agent write is denied).
+- **Stop** → `tools/issue/note_hook.sh remind`: in a session linked to an Issue, asks Claude for
+  the work note when one is due. Kill switch `ALDC_ISSUE_NOTE_DISABLE=1`.
 - **SessionEnd**, **SubagentStop**: one script each, unchanged.
 
 A new hook script goes into the matching dispatcher, never as a second entry under the same
@@ -229,7 +233,8 @@ event and matcher. Self-test: `bash tools/hooks/test_dispatchers.sh`.
 **Hook text the user sees is in Italian.** Every `permissionDecisionReason` (ask and deny) and any
 `systemMessage` is written in Italian, simple words, with commands, paths, tool names and spec headings
 left as they are: Claude Code shows it to the developer. `additionalContext` is read by the agent only
-and stays in English; the voice hook tells the agent to relay it in Italian. Tests check the Italian text.
+and stays in English; the voice hook tells the agent to relay it in Italian. The Stop hook's
+`additionalContext` is the exception: Claude Code shows it, so it is in Italian. Tests check the Italian text.
 
 | Guard | Fixes | Still denies or asks |
 |---|---|---|
@@ -241,7 +246,7 @@ and stays in English; the voice hook tells the agent to relay it in Italian. Tes
 | merge guard | — (parses variables, loops, `cd`, heredocs; login cached 24 h) | asks only for a PR someone else opened, or one it cannot identify |
 | main-thread / conductor guard | — (one-line deny; conductor matches `bc-dev:al-conductor`) | code edits from the main thread or the conductor |
 | spec-guard | — (warns on deferral wording, never denies a write) | conductor or developer-with-spec launch while a new-template spec has open questions, an exclusion without a recorded exclude answer, or an empty coverage cell (old template: migrate note only; errors or several candidate specs: ask); an agent write to `.dsc/answers.jsonl` |
-| bc-guard | — | every write to DSC's Business Central (no read-only `Get_*` actions exist) |
+| bc-guard | — | every write to DSC's Business Central (no read-only `Get_*` actions exist), bar a work note saved by `tools/issue/note.py`: allowed on the session's own Issue, asked on any other |
 
 Every decision is an `AldcHook` event (`hook`, `decision` fix/deny/ask/warn/allow, `rule`,
 `agent`, `inputChars`) through `tools/metrics/hook_event.sh` / `hook_event.py`; KQL H1–H4.
@@ -293,15 +298,28 @@ telemetry and the prediction model join on one key.
   query string. Each connection signs in separately. Don't "clean it up".
 - **Read-only, structurally.** `OPERATIONS` also exposes writes (Issues, Tasks, the timesheet
   insert API). `tools/bc-guard/pretooluse_hook.sh` allows search, describe and `List_`
-  invokes and denies the rest. It only matches bc-dev's own server name, so `dsc-timesheet`
-  keeps writing timesheet lines on its connection.
-- **One write, always confirmed: the object ID range of an AppSource app.** DSC keeps the
+  invokes and denies the rest, bar the two writes below. It only matches bc-dev's own server
+  name, so `dsc-timesheet` keeps writing timesheet lines on its connection.
+- **A write that is always confirmed: the object ID range of an AppSource app.** DSC keeps the
   register of its AppSource object IDs in Business Central (Product Ranges, API pages 75114
   and 75115 of DSC Group PowerAutomate). `skill-app-id-range` reads it and claims a range with
   `Create_ProductRangeClaim`; the guard answers that action with `ask`, so the user approves
   every claim, also in auto mode. The claim assigns IDs at once and is **not idempotent**, which
   is why it is not simply allowed. `MarkAsFree` (release a range) stays denied: a person does
   it. Don't widen the exception to other `Create_` actions.
+- **A write that goes out by itself on the session's own Issue: the work note** (what is done,
+  what is missing, which problems came up; API page 75123, `skill-bc-issue` §5). `tools/issue/note.py` holds the
+  rules and the texts: a note is due when the session is linked to an Issue and the developer
+  has committed something since the last one; the Stop hook then asks Claude for it, at most
+  every 4 hours. The note is a file on the PC (`~/.claude/aldc-plugin-data/issue-notes/`) until
+  Business Central confirms it: with no connection, no credits or the page not published it
+  waits, and is offered again once a day. Its `requestId` never changes, so sending it twice
+  writes one note. The guard lets through only that action with the parameters of a saved note:
+  by itself on the Issue the session is linked to, with the developer's approval on any
+  other Issue or from a session without one, because Claude writes the note and what it has
+  read must not end up on an Issue nobody chose. Anything added to the call is denied. Kill
+  switch `ALDC_ISSUE_NOTE_DISABLE=1`; self-tests `bash tools/issue/test_note.sh` and
+  `bash tools/bc-guard/test_hook.sh`.
 - **The link.** `skill-bc-issue` derives the likely Issue once — the repo's `customer`
   (and `product`) property plus the open Issues assigned to the developer, whose employee
   record is found from the company e-mail (`tools/issue/whoami.sh`: gh account, then

@@ -101,7 +101,7 @@ Loaded automatically by agents when needed:
 | `skill-testing` | TDD, AL Test Toolkit |
 | `skill-translate` | XLF translation, NAB AL Tools |
 | `skill-migrate` | BC version migration |
-| `skill-bc-issue` | Link the work to its Issue in DSC's Business Central; read the estimate, notes and attached files on it |
+| `skill-bc-issue` | Link the work to its Issue in DSC's Business Central; read the estimate, notes and attached files on it; leave the work note on it |
 | `skill-app-id-range` | Claim the object ID range of an AppSource app from DSC's Product Ranges register |
 | `skill-code-reader` | Source of other DSC apps and standard BC through the DSC Code Reader |
 | `skill-freshdesk` | Freshdesk tickets as symptom/requirement source, private notes |
@@ -208,7 +208,7 @@ claude-plugin/
 ├── skills/                # 15 knowledge skills (auto-loaded by agents)
 ├── rules-templates/       # AL coding rules copied by /bc-dev:al-initialize
 ├── hooks/hooks.json       # one dispatcher per event: SessionStart preconditions (rules, BCQuality, AL CLI,
-│                          #   Node/npx, python) and PreToolUse guards via tools/hooks/ and a PostToolUse wait guard; SessionEnd/SubagentStop metrics
+│                          #   Node/npx, python) and PreToolUse guards via tools/hooks/ and a PostToolUse wait guard; Stop asks for the work note on the Issue; SessionEnd/SubagentStop metrics
 ├── .mcp.json              # MCP server config (al-mcp, nab-al-tools, freshdesk)
 ├── CLAUDE.md              # Plugin-level guidance loaded by Claude Code
 └── README.md              # This file
