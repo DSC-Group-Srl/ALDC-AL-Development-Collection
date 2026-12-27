@@ -322,7 +322,7 @@ telemetry and the prediction model join on one key.
   switch `ALDC_ISSUE_NOTE_DISABLE=1`; self-tests `bash tools/issue/test_note.sh` and
   `bash tools/bc-guard/test_hook.sh`.
 - **Two questions to the developer, on by default** (`skill-bc-issue` §6; the setting and how to
-  turn it on: README, *Questions to the developer*). Same hook, same file and same API page as
+  turn them off: README, *Questions to the developer*). Same hook, same file and same API page as
   the work note. *Is the estimate enough?* Once per Issue: Claude reads the estimate and the
   booked hours once a day, `note.py` adds the activity of the sessions on this PC, measured as
   the work ledger does, and the answer goes in the note. *What is the work for?* For a session
