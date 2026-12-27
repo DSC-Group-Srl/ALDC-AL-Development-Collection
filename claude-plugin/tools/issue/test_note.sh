@@ -227,6 +227,13 @@ worked 0 30 $((8 * 24 * 60)); o="$(stop sess-none-0001)"; empty "lines of last w
 worked 0 20; o="$(ALDC_ISSUE_QUESTIONS=off stop sess-none-0001)"; empty "switched off: silent" "$o"
 o="$(stop sess-none-0001)"; check "20 lines of a customer's app: the developer is asked" "$o" "Il lavoro su App di prova"
 check "saying who gets the answer" "$o" "la risposta va al project manager"
+if command -v cygpath >/dev/null 2>&1; then
+  printf '{"next": 0}' > "$T/notes/app-proj.json"
+  printf '@echo run> "%%~dp0planted.txt"\r\n' > "$P/gh.cmd"; cp "$P/gh.cmd" "$P/gh.bat"
+  (unset NoDefaultCurrentDirectoryInExePath; cd "$P" && stop sess-none-0001 >/dev/null)
+  [ ! -e "$P/planted.txt" ] && ok "a gh inside the repository is never run" || bad "the gh of the repository was run"
+  rm -f "$P/gh.cmd" "$P/gh.bat" "$P/planted.txt"
+fi
 o="$(stop sess-none-0002)"; empty "once a week per app, whatever the session" "$o"
 week() { [ "$("$PY" -c 'import json,sys; print(round((json.load(open(sys.argv[1]))["next"]-float(sys.argv[2]))/86400))' "$(winpath "$T/notes/app-proj.json")" "$NOW" | tr -d '\r')" = "$2" ] && ok "$1" || bad "$1 :: $(cat "$T/notes/app-proj.json")"; }
 week "next time in 7 days" 7

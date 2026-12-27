@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The work note bc-dev leaves on a Business Central Issue: what is done, what is missing, which
 problems came up. How Claude writes one is in bc-dev:skill-bc-issue §5. Two questions for the
-developer, off by default, use the same files (below).
+developer, which questions.txt switches on and off, use the same files (below).
 
 Claude runs:
 
@@ -18,7 +18,7 @@ The scripts run, with the hook's JSON on stdin:
     note.py confirm    PostToolUse hook (note_hook.sh): delete a note Business Central confirmed
     note.py check      bc-guard: exit 1 for anything but a request that `save` has kept. Prints
                        what the developer has to approve when the note is not for the Issue
-                       the session is linked to. It protects from the wrong Issue, it is not a
+                       the session is linked to, or its text is not the saved one. It protects from the wrong Issue, it is not a
                        security boundary
 
 A note is due when the session is linked to an Issue and this developer has committed something
@@ -94,6 +94,10 @@ NOTES_WAITING = (
 OTHER_ISSUE = (
     "bc-guard: questa nota va sulla Issue {issue}, ma questa sessione {linked}. Approva solo se "
     "la Issue è quella giusta. La nota comincia così: {start}"
+)
+OTHER_TEXT = (
+    "bc-guard: il testo di questa nota per la Issue {issue} non è quello salvato su questo PC. "
+    "Approva solo se va bene così. La nota comincia così: {start}"
 )
 NO_ISSUE = (
     "bc-guard: questa risposta va al project manager del progetto {project} (cliente {customer}). "
@@ -172,7 +176,7 @@ def print_waiting() -> None:
 def save(issue: int, customer: str, project: str, text: str) -> int:
     """Keep a new note and print what has to be sent."""
     text = text.strip()
-    size = len(text.encode("utf-16-le")) // 2
+    size = text_size(text)
     if issue < 1 and not (customer and project):
         print("Nota non salvata: serve il numero di una Issue, oppure il cliente e il progetto.")
         return 1
@@ -274,17 +278,25 @@ def about_issue(event: dict, session: str, issue: str, questions: bool, now: flo
     return text
 
 
+def trusted_program(name: str) -> str:
+    """The full path of a program found on PATH, empty when it is missing or found only in the
+    current folder: a repository could hold a file with that name."""
+    path = shutil.which(name) or ""
+    beside = os.path.realpath(os.path.dirname(path)) == os.path.realpath(os.getcwd())
+    return path if os.path.isabs(path) and not beside else ""
+
+
 def customer_of(repo: str) -> str:
     """The customer a repository belongs to, from its GitHub property; empty when unknown."""
     import ledger
 
     url = ledger._git(repo, "config", "--get", "remote.origin.url", timeout=4).strip()
     slug = re.search(r"github\.com[:/]+(.+?)(?:\.git)?/?$", url)
-    gh = shutil.which("gh")
+    gh = trusted_program("gh")
     if not slug or not gh:
         return ""
     try:
-        answer = subprocess.run([gh, "api", f"repos/{slug[1]}/properties/values"], timeout=8,
+        answer = subprocess.run([gh, "api", f"repos/{slug[1]}/properties/values"], timeout=8, cwd=HERE,
                                 stdin=subprocess.DEVNULL, capture_output=True).stdout
         values = {one["property_name"]: one["value"] for one in json.loads(answer)}
     except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError):
@@ -349,11 +361,21 @@ def parse(text: str) -> dict:
     return data
 
 
+def text_size(text: str) -> int:
+    """How many characters Business Central counts in a text."""
+    return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def same_text(one: str, other: str) -> bool:
+    """Whether two texts differ at most in line endings and in the spaces around them."""
+    return one.replace("\r\n", "\n").strip() == other.replace("\r\n", "\n").strip()
+
+
 def saved_request(event: dict) -> dict:
     """The note this tool call sends, empty when it is not one of the waiting ones.
 
     The call must be this action and nothing else, with the parameters `save` printed. Only the
-    text may differ, because Claude copies it."""
+    text may differ, because Claude copies it: to_approve then asks the developer."""
     call = event.get("tool_input")
     if not isinstance(call, dict) or set(call) != {"ActionName", "RequestParameters"}:
         return {}
@@ -361,19 +383,21 @@ def saved_request(event: dict) -> dict:
         return {}
     request = parse(call["RequestParameters"])
     note = waiting_note(request.get("requestId"))
-    if not note or not isinstance(request.get("messageText"), str):
+    text = request.get("messageText")
+    if not note or not isinstance(text, str) or not 0 < text_size(text) <= MAX_TEXT:
         return {}
     return request if {**request, "messageText": note["messageText"]} == note else {}
 
 
 def to_approve(event: dict, note: dict) -> str:
-    """What the developer has to approve before this note goes out, empty when it is for the
-    Issue the session is linked to."""
+    """What the developer has to approve before this note goes out, empty when it is the
+    saved text for the Issue the session is linked to."""
     import ident
 
     issue = str(note["issueEntryNo"])
     linked = ident.issue_no(str(event.get("session_id") or ""))
-    if issue == linked:
+    unchanged = same_text(note["messageText"], waiting_note(note["requestId"])["messageText"])
+    if issue == linked and unchanged:
         return ""
     words = " ".join(note["messageText"].replace("*", "").split())
     words = "".join(filter(str.isprintable, words))
@@ -381,6 +405,8 @@ def to_approve(event: dict, note: dict) -> str:
     start = f"«{words}»" if len(words) <= SHOWN else f"«{words[:SHOWN]}…» (in tutto {size} caratteri)"
     if issue == "0":
         return NO_ISSUE.format(project=note["projectID"], customer=note["customerNo"], start=start)
+    if issue == linked:
+        return OTHER_TEXT.format(issue=issue, start=start)
     return OTHER_ISSUE.format(
         issue=issue, start=start,
         linked=f"lavora sulla Issue {linked}" if linked else "non è collegata a una Issue")
@@ -395,6 +421,7 @@ def confirm(event: dict) -> None:
 
 def main() -> int:
     """Run one command; see the top of this file."""
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     sys.path.insert(0, os.path.join(HERE, "..", "metrics"))
     sys.stdin.reconfigure(encoding="utf-8", errors="replace")
     sys.stdout.reconfigure(encoding="utf-8")

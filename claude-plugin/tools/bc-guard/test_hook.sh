@@ -92,7 +92,9 @@ if [ -n "$PY" ]; then
 
   note "on the session's own Issue it goes out without asking" allow $W "$CALL"
   note "also with the old tool name" allow bc_actions_invoke "$CALL"
-  note "also with a word of the text changed" allow $W "$(call $N "${R/niente/nulla}")"
+  asks "with a word of the text changed the developer decides" sess-on-4821 "$(call $N "${R/niente/nulla}")" "Issue 4821 non è quello salvato" "Manca: nulla"
+  note "with other line endings and spaces around it is the same text" allow $W "$(call $N "$(printf '%s' "$R" | sed 's/\\n/\\r\\n/; s/niente/niente \\n/')")"
+  note "a text over the limit" "$NOT_SAVED" $W "$(call $N "${R/niente/$(printf 'x%.0s' $(seq 2001))}")"
   run bc-guard/pretooluse_hook.sh "$(event $W "$CALL")" "bc-guard allow issue-note"
   run bc-guard/pretooluse_hook.sh "$(event $W "$(call $N '{}')")" "bc-guard deny issue-note"
 
