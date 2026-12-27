@@ -354,7 +354,7 @@ goes out, showing the Issue and the first words. Don't ask yourself as well.
 
 ## 6. Two questions for the developer, when a hook asks you to put them
 
-They are off unless `tools/issue/questions.txt` says `on`: with `off` no hook asks, and neither
+They are on while `tools/issue/questions.txt` says `on`: with `off` no hook asks, and neither
 do you. Put the question in your reply, short, in Italian, one at a time. The developer does not
 have to answer: no answer → drop it and carry on.
 
