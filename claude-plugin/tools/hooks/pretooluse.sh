@@ -37,9 +37,10 @@
 #                                private-note "ask", per-session budget of the yearly quota)
 #        mcp__plugin_bc-dev_businesscentral__*
 #                             -> tools/bc-guard/pretooluse_hook.sh (DSC's production Business
-#                                Central is read-only for bc-dev: only List_ actions run;
-#                                the one write, claiming an AppSource object ID range,
-#                                asks the user)
+#                                Central is read-only for bc-dev: only List_ actions run,
+#                                bar two writes: claiming an AppSource object ID range asks
+#                                the user, the work note goes out by itself on the
+#                                session's own Issue and asks the user on any other)
 #        Task|Agent           -> tools/issue/run_guard.sh (a conductor run starts only once
 #                                the user has been asked which Business Central Issue it is)
 #      any other tool         -> tools/wait-guard/pretooluse_hook.sh, but only while this agent's

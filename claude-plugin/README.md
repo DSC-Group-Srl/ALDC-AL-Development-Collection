@@ -45,6 +45,17 @@ This will:
 3. Set up VS Code workspace configuration
 4. Configure launch.json for debugging
 
+## Questions to the developer
+
+bc-dev can ask two questions: whether the estimate of the Issue is enough (at half of it, at 80%
+when it is over 8 hours; the answer goes in the note on the Issue), and what the work is for when
+a customer's app is changed without an Issue (once a week per app; the answer goes to the project
+manager). They are on.
+
+**To turn them off for everybody, write `off` in place of `on` in `claude-plugin/tools/issue/questions.txt` and run `/ship-plugin patch`.** To turn them on again, the same with `on`.
+
+For one PC only: `setx ALDC_ISSUE_QUESTIONS off` (or `on`), then restart Claude Code.
+
 ## Agents
 
 | Agent | Command | Purpose |
@@ -101,7 +112,7 @@ Loaded automatically by agents when needed:
 | `skill-testing` | TDD, AL Test Toolkit |
 | `skill-translate` | XLF translation, NAB AL Tools |
 | `skill-migrate` | BC version migration |
-| `skill-bc-issue` | Link the work to its Issue in DSC's Business Central; read the estimate, notes and attached files on it |
+| `skill-bc-issue` | Link the work to its Issue in DSC's Business Central; read the estimate, notes and attached files on it; leave the work note on it |
 | `skill-app-id-range` | Claim the object ID range of an AppSource app from DSC's Product Ranges register |
 | `skill-code-reader` | Source of other DSC apps and standard BC through the DSC Code Reader |
 | `skill-freshdesk` | Freshdesk tickets as symptom/requirement source, private notes |
@@ -208,7 +219,7 @@ claude-plugin/
 ├── skills/                # 15 knowledge skills (auto-loaded by agents)
 ├── rules-templates/       # AL coding rules copied by /bc-dev:al-initialize
 ├── hooks/hooks.json       # one dispatcher per event: SessionStart preconditions (rules, BCQuality, AL CLI,
-│                          #   Node/npx, python) and PreToolUse guards via tools/hooks/ and a PostToolUse wait guard; SessionEnd/SubagentStop metrics
+│                          #   Node/npx, python) and PreToolUse guards via tools/hooks/ and a PostToolUse wait guard; Stop asks for the work note on the Issue; SessionEnd/SubagentStop metrics
 ├── .mcp.json              # MCP server config (al-mcp, nab-al-tools, freshdesk)
 ├── CLAUDE.md              # Plugin-level guidance loaded by Claude Code
 └── README.md              # This file

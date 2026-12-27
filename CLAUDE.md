@@ -29,7 +29,8 @@ claude-plugin/              # THE PRODUCT — everything below ships to the mark
   .claude-plugin/           #   plugin.json (manifest, MCP servers, version)
   .mcp.json                 #   al-mcp, nab-al-tools, ms-learn, freshdesk, businesscentral (DSC's
                             #   own BC, read-only: links work to its Issue, reads its notes and
-                            #   files; one confirmed write, the AppSource object ID range claim)
+                            #   files; two writes: the work note on the Issue, and the AppSource
+                            #   object ID range claim, which the user confirms)
   agents/                   #   14 agents: architect, conductor, developer,
                             #   triage, dredd, agent-builder, demo-architect, 3 conductor
                             #   subagents, 3 doc agents, al-file-reader (Haiku locator)
@@ -42,13 +43,13 @@ claude-plugin/              # THE PRODUCT — everything below ships to the mark
   rules-templates/          #   AL rules. /al-initialize copies the floor (cheat sheet, 2
                             #   protocols, agent-contract) to .claude/rules/ (auto-loaded) and
                             #   the al-*.md domain files to .claude/aldc-rules/ (on demand)
-  hooks/hooks.json          #   SessionStart, PreToolUse, SubagentStop, SessionEnd wiring
+  hooks/hooks.json          #   SessionStart, PreToolUse, Stop, SubagentStop, SessionEnd wiring
   tools/                    #   hook scripts: bcquality, al-cli, rules, routing, read-guard,
                             #   conductor-guard, freshdesk-guard, bc-guard, al-go-guard, git (branch
                             #   policy, merge guard: asks before merging a PR someone else opened, post-merge cleanup,
                             #   main/test sync), voice (plain-talk rule for the main session), comment-guard (no comments in code except
                             #   doc comments: strips added comments, injects the rule at session start, scans for cleanup), claudemd, vscode (workspace folders
-                            #   nudge), issue (links a session to its BC Issue from the spec), automode (merges DSC auto-mode
+                            #   nudge), issue (links a session to its BC Issue from the spec, leaves the work note on it), automode (merges DSC auto-mode
                             #   rules into ~/.claude/settings.json), metrics; testlane/ (shared test env + lock)
   docs/templates/           #   report/plan templates the agents fill in
   bcquality-custom/         #   DSC's BCQuality /custom/ layer — scaffolded, not populated

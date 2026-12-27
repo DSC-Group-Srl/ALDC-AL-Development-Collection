@@ -14,6 +14,7 @@
     "[bc-dev] Building files in the scratchpad (copy, zip, Compress-Archive) and attaching or replacing them as assets of a GitHub release in a DSC-Group-Srl repo (gh release upload, including --clobber).",
     "[bc-dev] Starting Docker Desktop, and creating, starting, stopping or removing local Business Central containers (BcContainerHelper, docker) for development and tests.",
     "[bc-dev] The bc-dev test lane: publishing an app and its test app to a BC sandbox or local container whose name does not contain prod/production, running test codeunits there, and taking or releasing the lane lock.",
+    "[bc-dev] The work note on a Business Central Issue: running the plugin's tools/issue/note.py (save, hours, waiting, refused) and sending the request it prints with the businesscentral action Create_IssueNoteRequest_PAG75123. It adds a short note, in DSC's own Business Central, on the Issue the session is linked to; the plugin's guard asks the user before any other note, and blocks or confirms every other write on that connection.",
     "[bc-dev] Stopping hung build or test processes that this session started (testhost.exe, dotnet.exe, alc, a test runner).",
     "[bc-dev] git push (no force) to a non-default branch of a DSC-Group-Srl repo, and git push --force-with-lease to a branch this session created or was asked to update (never main or test).",
     "[bc-dev] Cancelling GitHub Actions runs in DSC-Group-Srl repos when the user asked for it, or when the runs belong to PRs that are already merged or closed.",

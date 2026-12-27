@@ -1,4 +1,20 @@
 # ALDC Core Changelog
+## [11.6.0] - 2026-12-27
+
+### Added
+
+- **Two questions to the developer** (`skill-bc-issue` §6, `tools/issue/questions.txt`; to turn them off see the README, *Questions to the developer*). *Is the estimate enough?* is asked once per Issue, at half of the estimate, at 80% when it is over 8 hours, and the answer goes in the note on the Issue. *What is the work for?* is asked when a session without an Issue has changed at least 20 lines of a customer's app, once a week per app; the developer is told at once that the answer goes to the project manager and approves it before it goes out. When Business Central refuses it, the answer stays on the PC. With the setting off nothing changes.
+
+## [11.5.0] - 2026-12-27
+
+### Added
+
+- **Work note on the Issue**: when the developer has committed something on work linked to a Business Central Issue, bc-dev writes a short note on the Issue by itself at the end of the turn, at most every 4 hours: what is done, what is missing, which problems came up (`skill-bc-issue` §5, `tools/issue/note.py`, new `Stop` hook). The note is kept on the PC until Business Central confirms it: with no connection, no credits or the page not published yet it goes out the next time, and a note sent twice is written once. Nothing waits for it. Kill switch `ALDC_ISSUE_NOTE_DISABLE=1`.
+
+### Changed
+
+- **bc-guard lets that one write through**: `Create_IssueNoteRequest_PAG75123` with the parameters of a note saved on the PC, and nothing else in the call. On the Issue the session is linked to it goes out by itself; on any other Issue, or from a session without one, the guard asks the developer first, showing the Issue and the first words of the note. Every other write is denied or confirmed as before.
+
 ## [11.4.8] - 2026-12-27
 
 ### Fixed

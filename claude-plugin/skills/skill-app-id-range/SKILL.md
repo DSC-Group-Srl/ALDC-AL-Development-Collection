@@ -10,8 +10,8 @@ who owns which part of it in its own Business Central (**Product Ranges**). Pick
 hand from another app's `app.json` is how two apps end up with the same IDs. This skill reads
 the register and claims a range from it.
 
-It is the **one write** bc-dev makes on DSC's Business Central. Everything else on that
-connection is read-only (`skill-bc-issue`).
+It is a **write** on DSC's Business Central, and the user confirms every one. Apart from it and
+the work note on an Issue (`skill-bc-issue` §5), that connection is read-only.
 
 ## When it applies
 
