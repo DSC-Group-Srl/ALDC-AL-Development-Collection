@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """The work note bc-dev leaves on a Business Central Issue: what is done, what is missing, which
-problems came up. How Claude writes one is in bc-dev:skill-bc-issue §5.
+problems came up. How Claude writes one is in bc-dev:skill-bc-issue §5. Two questions for the
+developer, off by default, use the same files (below).
 
 Claude runs:
 
     note.py save --issue <entryNo>   keep the text read from stdin, print the requests to send
+    note.py save --customer <no> --project <id>   the same, for work without an Issue
+    note.py hours --issue <entryNo> --estimated <h> --booked <h>   keep the hours of the Issue
     note.py waiting                  print the requests still to send
     note.py refused <requestId>      Business Central will not take it: keep the text, stop sending
 
 The scripts run, with the hook's JSON on stdin:
 
-    note.py remind     Stop hook (note_hook.sh): ask Claude for a note when one is due
+    note.py remind     Stop hook (note_hook.sh): ask Claude for a note when one is due. With
+                       --questions, also the two questions below
     note.py confirm    PostToolUse hook (note_hook.sh): delete a note Business Central confirmed
     note.py check      bc-guard: exit 1 for anything but a request that `save` has kept. Prints
                        what the developer has to approve when the note is not for the Issue
@@ -24,13 +28,24 @@ A note is a file on this PC until Business Central confirms it. No connection, n
 action not published yet: it waits, and is offered again once a day. Its requestId never changes,
 so sending it twice writes one note.
 
+Two questions for the developer (skill-bc-issue §6), asked only when questions.txt says on:
+
+- is the estimate enough? Once per Issue, at half of the estimate, at 80% when it is over 8
+  hours. The hours are those booked in Business Central, which Claude reads once a day, or those
+  counted on this PC when they are more, plus the activity of the session since then;
+- what is the work for? In a session without an Issue that has changed at least 20 lines of a
+  customer's app, once a week per app. The answer goes to the project manager.
+
 Files, in ~/.claude/aldc-plugin-data/issue-notes (ALDC_ISSUE_NOTES_DIR in the tests), deleted
 when nothing has touched them for 30 days:
 
     note-<requestId>.json      a request still to send
     refused-<requestId>.json   a text that stays on this PC
     issue-<entryNo>.json       since: later commits are in no note yet; asked: the last time
-                               Claude was asked for a note
+                               Claude was asked for a note. For the first question: estimated
+                               and spent hours; counted: later activity is not in spent yet;
+                               hours_asked, enough_asked: when Claude was asked
+    app-<repository>.json      next: when the second question may be asked again
     sending.json               tried: the last time the waiting notes were offered
 
 Self-test: bash tools/issue/test_note.sh
@@ -39,9 +54,12 @@ Self-test: bash tools/issue/test_note.sh
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 import uuid
@@ -56,6 +74,12 @@ NOTE_EVERY_S = 4 * 3600
 RETRY_EVERY_S = 20 * 3600
 KEEP_S = 30 * 86400
 SHOWN = 200
+ENOUGH_AT = 0.5
+ENOUGH_AT_LONG = 0.8
+LONG_H = 8
+MIN_LINES = 20
+WHY_EVERY_S = 7 * 86400
+OWN_PRODUCTS = "DSC GROUP"
 
 RE_CONFIRMED = re.compile(r"createdEntryNo\W+[1-9]|alreadyDone\W+true")
 
@@ -70,6 +94,23 @@ NOTES_WAITING = (
 OTHER_ISSUE = (
     "bc-guard: questa nota va sulla Issue {issue}, ma questa sessione {linked}. Approva solo se "
     "la Issue è quella giusta. La nota comincia così: {start}"
+)
+NO_ISSUE = (
+    "bc-guard: questa risposta va al project manager del progetto {project} (cliente {customer}). "
+    "Approva per mandarla. Comincia così: {start}"
+)
+READ_HOURS = (
+    "Issue {issue}: leggi la stima e le ore già registrate e salvale, senza chiedere conferma. "
+    "Come si fa: bc-dev:skill-bc-issue §6."
+)
+ENOUGH = (
+    "Issue {issue}: circa {spent} ore usate su {estimated} stimate. Chiedi allo sviluppatore se "
+    "bastano e metti la risposta nella nota. Come si fa: bc-dev:skill-bc-issue §6."
+)
+WHY = (
+    "Il lavoro su {app} non è collegato a una Issue. Chiedi allo sviluppatore cosa sta facendo e "
+    "perché, dicendo subito che la risposta va al project manager. Come si fa: "
+    "bc-dev:skill-bc-issue §6."
 )
 
 
@@ -128,22 +169,33 @@ def print_waiting() -> None:
         print(json.dumps(request, ensure_ascii=False))
 
 
-def save(issue: int, text: str) -> int:
+def save(issue: int, customer: str, project: str, text: str) -> int:
     """Keep a new note and print what has to be sent."""
     text = text.strip()
     size = len(text.encode("utf-16-le")) // 2
-    if issue < 1:
-        print(f"Nota non salvata: {issue} non è il numero di una Issue.")
+    if issue < 1 and not (customer and project):
+        print("Nota non salvata: serve il numero di una Issue, oppure il cliente e il progetto.")
         return 1
     if not 0 < size <= MAX_TEXT:
         print(f"Nota non salvata: ha {size} caratteri, devono essere da 1 a {MAX_TEXT}.")
         return 1
-    request = {"issueEntryNo": issue, "messageText": text, "clientName": CLIENT_NAME,
+    place = {"issueEntryNo": issue} if issue > 0 else \
+        {"issueEntryNo": 0, "customerNo": customer, "projectID": project}
+    request = {**place, "messageText": text, "clientName": CLIENT_NAME,
                "requestId": str(uuid.uuid4())}
     write(f"note-{request['requestId']}", request)
-    write(f"issue-{issue}", {"since": time.time(), "asked": time.time()})
+    if issue > 0:
+        now = time.time()
+        write(f"issue-{issue}", {**read(f"issue-{issue}"), "since": now, "asked": now})
     print_waiting()
     return 0
+
+
+def hours(issue: int, estimated: float, booked: float) -> None:
+    """Keep the estimate and the booked hours Claude has read on the Issue."""
+    state = {"since": time.time(), "asked": 0, **read(f"issue-{issue}")}
+    write(f"issue-{issue}", {**state, "estimated": estimated,
+                             "spent": max(booked, state.get("spent", 0))})
 
 
 def refused(request_id: str) -> int:
@@ -165,26 +217,116 @@ def has_new_commits(repo: str, since: float) -> bool:
         f"--author=<{email}>", f"--since=@{int(since) + 1}", "--format=%h", timeout=4).strip())
 
 
-def remind(event: dict) -> str:
+def note_due(event: dict, issue: str, state: dict, now: float) -> str:
+    """Ask for a note when there are new commits, at most every 4 hours."""
+    if now - state["asked"] < NOTE_EVERY_S or not has_new_commits(event.get("cwd") or ".", state["since"]):
+        return ""
+    state["asked"] = now
+    since = time.strftime("%d/%m/%Y %H:%M", time.localtime(state["since"]))
+    return NOTE_DUE.format(issue=issue, since=since)
+
+
+def active_hours(event: dict, after: float) -> float:
+    """Hours of activity in this session after that moment, measured as the work ledger does."""
+    import ledger
+
+    main = str(event.get("transcript_path") or "")
+    agents = glob.glob(os.path.join(glob.escape(os.path.splitext(main)[0]), "subagents", "agent-*.jsonl"))
+    stamps = [at for path in (main, *agents) for at in ledger.transcript_events(path, "", False)[1]]
+    return ledger._active([after, *(at for at in stamps if at > after)]) / 3600
+
+
+def hours_to_read(issue: str, state: dict, now: float) -> str:
+    """Ask Claude to read the hours of the Issue, once a day until they are of no more use."""
+    if state.get("enough_asked") or state.get("estimated") == 0 \
+            or now - state.get("hours_asked", 0) < RETRY_EVERY_S:
+        return ""
+    state["hours_asked"] = now
+    return READ_HOURS.format(issue=issue)
+
+
+def estimate_reached(event: dict, issue: str, state: dict, now: float) -> str:
+    """Ask whether the estimate is enough, once, when enough of it has been used."""
+    estimated = state.get("estimated")
+    if not estimated or state.get("enough_asked"):
+        return ""
+    state["spent"] += active_hours(event, state.get("counted", state["since"]))
+    state["counted"] = now
+    if state["spent"] < estimated * (ENOUGH_AT_LONG if estimated > LONG_H else ENOUGH_AT):
+        return ""
+    state["enough_asked"] = now
+    spent, estimated = (f"{h:.1f}".replace(".", ",").replace(",0", "") for h in (state["spent"], estimated))
+    return ENOUGH.format(issue=issue, spent=spent, estimated=estimated)
+
+
+def about_issue(event: dict, session: str, issue: str, questions: bool, now: float) -> str:
+    """What to ask in a session linked to an Issue."""
+    import ident
+
+    linked = os.path.getmtime(os.path.join(ident._live_dir(), f"{session}.issue"))
+    state = read(f"issue-{issue}") or {"since": linked, "asked": 0}
+    to_read = enough = ""
+    if questions:
+        to_read = hours_to_read(issue, state, now)
+        enough = "" if to_read else estimate_reached(event, issue, state, now)
+    text = enough or "\n".join(filter(None, [to_read, note_due(event, issue, state, now)]))
+    write(f"issue-{issue}", state)
+    return text
+
+
+def customer_of(repo: str) -> str:
+    """The customer a repository belongs to, from its GitHub property; empty when unknown."""
+    import ledger
+
+    url = ledger._git(repo, "config", "--get", "remote.origin.url", timeout=4).strip()
+    slug = re.search(r"github\.com[:/]+(.+?)(?:\.git)?/?$", url)
+    gh = shutil.which("gh")
+    if not slug or not gh:
+        return ""
+    try:
+        answer = subprocess.run([gh, "api", f"repos/{slug[1]}/properties/values"], timeout=8,
+                                stdin=subprocess.DEVNULL, capture_output=True).stdout
+        values = {one["property_name"]: one["value"] for one in json.loads(answer)}
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError):
+        return ""
+    return str(values.get("customer") or "").strip().upper()
+
+
+def about_app(event: dict, now: float) -> str:
+    """What to ask in a session without an Issue that has changed a customer's app."""
+    import ledger
+    import usage
+
+    written = ledger.analyze(str(event.get("transcript_path") or ""))["lines"]
+    lines = {repo: sum(at > now - WHY_EVERY_S for file in files.values() for at, _ in file.values())
+             for repo, files in written.items() if repo}
+    repo = max(lines, key=lines.get, default="")
+    app = f"app-{os.path.basename(repo)}"
+    if lines.get(repo, 0) < MIN_LINES or now < read(app).get("next", 0):
+        return ""
+    customer = customer_of(repo)
+    write(app, {"next": now + (WHY_EVERY_S if customer else RETRY_EVERY_S)})
+    return WHY.format(app=usage.project_name(repo)) if customer not in ("", OWN_PRODUCTS) else ""
+
+
+def remind(event: dict, questions: bool) -> str:
     """What to ask Claude before it stops, empty when there is nothing to ask."""
     import ident
 
-    session = str(event.get("session_id") or "")
-    issue = ident.issue_no(session)
-    if not issue or event.get("stop_hook_active") or event.get("background_tasks") \
+    if event.get("stop_hook_active") or event.get("background_tasks") \
             or event.get("permission_mode") == "plan":
         return ""
     forget_old_files()
     now = time.time()
-    state = read(f"issue-{issue}")
-    if not state:
-        linked = os.path.getmtime(os.path.join(ident._live_dir(), f"{session}.issue"))
-        state = {"since": linked, "asked": 0}
-        write(f"issue-{issue}", state)
-    if now - state["asked"] >= NOTE_EVERY_S and has_new_commits(event.get("cwd") or ".", state["since"]):
-        write(f"issue-{issue}", {**state, "asked": now})
-        since = time.strftime("%d/%m/%Y %H:%M", time.localtime(state["since"]))
-        return NOTE_DUE.format(issue=issue, since=since)
+    session = str(event.get("session_id") or "")
+    issue = ident.issue_no(session)
+    text = ""
+    if issue:
+        text = about_issue(event, session, issue, questions, now)
+    elif questions:
+        text = about_app(event, now)
+    if text:
+        return text
     count = len(waiting())
     if count and now - read("sending").get("tried", 0) >= RETRY_EVERY_S:
         write("sending", {"tried": now})
@@ -236,10 +378,12 @@ def to_approve(event: dict, note: dict) -> str:
     words = " ".join(note["messageText"].replace("*", "").split())
     words = "".join(filter(str.isprintable, words))
     size = f"{len(note['messageText']):,}".replace(",", ".")
+    start = f"«{words}»" if len(words) <= SHOWN else f"«{words[:SHOWN]}…» (in tutto {size} caratteri)"
+    if issue == "0":
+        return NO_ISSUE.format(project=note["projectID"], customer=note["customerNo"], start=start)
     return OTHER_ISSUE.format(
-        issue=issue,
-        linked=f"lavora sulla Issue {linked}" if linked else "non è collegata a una Issue",
-        start=f"«{words}»" if len(words) <= SHOWN else f"«{words[:SHOWN]}…» (in tutto {size} caratteri)")
+        issue=issue, start=start,
+        linked=f"lavora sulla Issue {linked}" if linked else "non è collegata a una Issue")
 
 
 def confirm(event: dict) -> None:
@@ -256,14 +400,25 @@ def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="The work note on a Business Central Issue.")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("save").add_argument("--issue", type=int, required=True)
+    command = commands.add_parser("save")
+    command.add_argument("--issue", type=int, default=0)
+    command.add_argument("--customer", default="")
+    command.add_argument("--project", default="")
+    command = commands.add_parser("hours")
+    command.add_argument("--issue", type=int, required=True)
+    command.add_argument("--estimated", type=float, required=True)
+    command.add_argument("--booked", type=float, required=True)
     commands.add_parser("refused").add_argument("request_id")
-    for name in ("waiting", "remind", "confirm", "check"):
+    commands.add_parser("remind").add_argument("--questions", action="store_true")
+    for name in ("waiting", "confirm", "check"):
         commands.add_parser(name)
     args = parser.parse_args()
 
     if args.command == "save":
-        return save(args.issue, sys.stdin.read())
+        return save(args.issue, args.customer, args.project, sys.stdin.read())
+    if args.command == "hours":
+        hours(args.issue, args.estimated, args.booked)
+        return 0
     if args.command == "refused":
         return refused(args.request_id)
     if args.command == "waiting":
@@ -278,7 +433,7 @@ def main() -> int:
     if args.command == "confirm":
         confirm(event)
         return 0
-    text = remind(event)
+    text = remind(event, args.questions)
     if text:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": text}}))
     return 0

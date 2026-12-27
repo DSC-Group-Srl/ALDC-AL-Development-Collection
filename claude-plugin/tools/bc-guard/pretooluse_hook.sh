@@ -17,7 +17,7 @@
 #   bc_actions_write Create_ProductRangeClaim_*                                   -> "ask"
 #   bc_actions_write Create_IssueNoteRequest_PAG75123, a note saved by note.py:
 #     on the Issue the session is linked to                                       -> "allow"
-#     on any other Issue, or from a session without one                           -> "ask"
+#     any other: on another Issue, from a session without one, without an Issue   -> "ask"
 #   bc_actions_invoke with an ActionName starting with List_                      -> allowed
 #   bc_actions_invoke Create_ProductRangeClaim_*                                  -> "ask"
 #   bc_actions_invoke Create_IssueNoteRequest_PAG75123                            -> as above

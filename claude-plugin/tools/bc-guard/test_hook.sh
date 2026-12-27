@@ -110,6 +110,12 @@ if [ -n "$PY" ]; then
   note "in another session, a second ActionName" "$NOT_SAVED" $W "$OPEN,$DELETE}"
   S=sess-on-4821
 
+  A="$(printf '**Cosa:** prova «à»' | "$PY" "$T/tools/issue/note.py" save --customer C1 --project P1 | tail -1 | tr -d '\r')"
+  asks "an answer without an Issue: the developer approves it" sess-with-nothing "$(call $N "$A")" "project manager del progetto P1 (cliente C1)" "«Cosa: prova «à»»"
+  asks "also from a session on an Issue" sess-on-4821 "$(call $N "$A")" "project manager del progetto P1"
+  note "the answer sent to another project" "$NOT_SAVED" $W "$(call $N "${A/P1/P2}")"
+  note "the answer sent to an Issue" "$NOT_SAVED" $W "$(call $N "${A/\"issueEntryNo\": 0/\"issueEntryNo\": 4821}")"
+
   note "the read tool cannot send it" "tool sbagliato" bc_actions_read "$CALL"
   note "a range claim still asks" ask $W "$(call Create_ProductRangeClaim_PAG75115 "$CALL")"
   for a in Create_IssueNoteRequest_PAG75124 Create_IssueNoteRequest Create_Issue_PAG75105 \

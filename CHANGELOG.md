@@ -1,4 +1,10 @@
 # ALDC Core Changelog
+## [11.6.0] - 2026-12-27
+
+### Added
+
+- **Two questions to the developer, switched off** (`skill-bc-issue` §6, `tools/issue/questions.txt`; to turn them on see the README, *Questions to the developer*). *Is the estimate enough?* is asked once per Issue, at half of the estimate, at 80% when it is over 8 hours, and the answer goes in the note on the Issue. *What is the work for?* is asked when a session without an Issue has changed at least 20 lines of a customer's app, once a week per app; the developer is told at once that the answer goes to the project manager and approves it before it goes out. When Business Central refuses it, the answer stays on the PC. With the setting off nothing changes.
+
 ## [11.5.0] - 2026-12-27
 
 ### Added

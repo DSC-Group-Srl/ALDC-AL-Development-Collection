@@ -222,7 +222,8 @@ guards included (issue #77). So `hooks/hooks.json` has **one bash entry per even
   the PC); `AskUserQuestion` → `tools/spec-guard/answers_hook.sh`
   (records each answer as `A-<n>` in `.dsc/answers.jsonl`, shared with blazor-dev; only the hook may write it, an agent write is denied).
 - **Stop** → `tools/issue/note_hook.sh remind`: in a session linked to an Issue, asks Claude for
-  the work note when one is due. Kill switch `ALDC_ISSUE_NOTE_DISABLE=1`.
+  the work note when one is due. With `on` in `tools/issue/questions.txt`, also the two questions
+  to the developer. Kill switch `ALDC_ISSUE_NOTE_DISABLE=1`.
 - **SessionEnd**, **SubagentStop**: one script each, unchanged.
 
 A new hook script goes into the matching dispatcher, never as a second entry under the same
@@ -298,7 +299,7 @@ telemetry and the prediction model join on one key.
   query string. Each connection signs in separately. Don't "clean it up".
 - **Read-only, structurally.** `OPERATIONS` also exposes writes (Issues, Tasks, the timesheet
   insert API). `tools/bc-guard/pretooluse_hook.sh` allows search, describe and `List_`
-  invokes and denies the rest, bar the two writes below. It only matches bc-dev's own server
+  invokes and denies the rest, bar the writes below. It only matches bc-dev's own server
   name, so `dsc-timesheet` keeps writing timesheet lines on its connection.
 - **A write that is always confirmed: the object ID range of an AppSource app.** DSC keeps the
   register of its AppSource object IDs in Business Central (Product Ranges, API pages 75114
@@ -320,6 +321,16 @@ telemetry and the prediction model join on one key.
   read must not end up on an Issue nobody chose. Anything added to the call is denied. Kill
   switch `ALDC_ISSUE_NOTE_DISABLE=1`; self-tests `bash tools/issue/test_note.sh` and
   `bash tools/bc-guard/test_hook.sh`.
+- **Two questions to the developer, off by default** (`skill-bc-issue` §6; the setting and how to
+  turn it on: README, *Questions to the developer*). Same hook, same file and same API page as
+  the work note. *Is the estimate enough?* Once per Issue: Claude reads the estimate and the
+  booked hours once a day, `note.py` adds the activity of the sessions on this PC, measured as
+  the work ledger does, and the answer goes in the note. *What is the work for?* For a session
+  without an Issue that has changed at least 20 AL lines of a repository whose `customer`
+  property is not `DSC GROUP`, once a week per app and PC; the developer is told at once that the
+  answer goes to the project manager, and approves it before it goes out. Business Central
+  refuses it for an internal project, or when its project manager does not receive these
+  messages: then it stays on the PC. Nobody has to answer.
 - **The link.** `skill-bc-issue` derives the likely Issue once — the repo's `customer`
   (and `product`) property plus the open Issues assigned to the developer, whose employee
   record is found from the company e-mail (`tools/issue/whoami.sh`: gh account, then

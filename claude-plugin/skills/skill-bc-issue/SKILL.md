@@ -10,7 +10,7 @@ what the same activity costs an agent (tokens, minutes, fix loops). The two only
 session knows **which Issue it is working on**. This skill is how it finds out, records it, and
 reads the Issue's numbers back.
 
-Everything here is **read-only**, bar the work note of §5. The connection is DSC's production
+Everything here is **read-only**, bar the work note of §5 and the answer of §6c. The connection is DSC's production
 company. (The other write bc-dev makes on it, claiming an AppSource object ID range, is
 `skill-app-id-range`.)
 
@@ -21,8 +21,8 @@ company. (The other write bc-dev makes on it, claiming an AppSource object ID ra
 | Server | `businesscentral` in the plugin's `.mcp.json` → tools `mcp__plugin_bc-dev_businesscentral__*` |
 | Target | DSC tenant, environment `Production`, company `DSC GROUP SRL`, configuration `OPERATIONS` |
 | Sign-in | the developer's own DSC account: `/mcp` → `businesscentral` → authenticate (once) |
-| Tools | `bc_actions_search` → `bc_actions_describe` → `bc_actions_read`; `bc_actions_write` only for §5 (`bc_actions_invoke` for both on a server not yet updated) |
-| Guard | `tools/bc-guard/`: only `List_*` actions run; every write is denied, bar the work note of §5 and the range claim of `skill-app-id-range`, which asks the user |
+| Tools | `bc_actions_search` → `bc_actions_describe` → `bc_actions_read`; `bc_actions_write` only for §5 and §6 (`bc_actions_invoke` for both on a server not yet updated) |
+| Guard | `tools/bc-guard/`: only `List_*` actions run; every write is denied, bar the work note of §5, the answer of §6c, which the developer approves, and the range claim of `skill-app-id-range`, which asks the user |
 
 It is the same Business Central the `dsc-timesheet` plugin uses, on a separate connection, so
 the two never get in each other's way. If the tools are **not connected** (not signed in, a
@@ -351,6 +351,77 @@ goes out, showing the Issue and the first words. Don't ask yourself as well.
 | The developer did not approve it | `note.py refused <requestId>`: the text stays on this PC and is not sent again | — |
 | Refused: the text seems to contain a password or a key | `note.py refused <requestId>`, take it out, save it again | — |
 | Refused for any other reason (the Issue does not exist, the user has no employee code, …) | `note.py refused <requestId>`: the text stays on this PC and is not sent again | what Business Central answered |
+
+## 6. Two questions for the developer, when a hook asks you to put them
+
+They are off unless `tools/issue/questions.txt` says `on`: with `off` no hook asks, and neither
+do you. Put the question in your reply, short, in Italian, one at a time. The developer does not
+have to answer: no answer → drop it and carry on.
+
+**a. Read the hours of the Issue.** Once a day the hook asks you for them. Read them, keep them,
+say nothing about it. Not connected → skip it.
+
+```text
+List_Issues_PAG75105
+  filter: entryNo eq <entryNo>     select: entryNo,estimatedHours,totalHoursTSLine
+```
+
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/tools/issue/note.py" hours --issue <entryNo> --estimated <estimatedHours> --booked <totalHoursTSLine>
+```
+
+**b. Is the estimate enough?** The hook asks once per Issue, at half of the estimate, at 80%
+when it is over 8 hours. Its hours are the booked ones or those counted on this PC, whichever
+are more, so say "circa":
+
+> Su questa Issue sono andate circa 4,2 ore delle 8 stimate: bastano quelle che restano? La
+> risposta va nella nota sulla Issue.
+
+Estimate already used up → ask how many hours are still needed. Then leave the note (§5) with
+one more line, in the developer's words, like one of these:
+
+```text
+**Stima:** circa 4,2 ore su 8, bastano
+**Stima:** circa 4,2 ore su 8, ne servono circa 4 in più perché …
+```
+
+**c. What is the work for?** The session has no Issue and has changed at least 20 lines of a
+customer's app. The hook asks once a week per app. Say at once where the answer goes:
+
+> Questo lavoro non è collegato a una Issue: cosa stai facendo e perché? La risposta va al
+> project manager. Se la Issue c'è, dimmi il numero.
+
+- There is an Issue → link it (§2). There is nothing else to send.
+- There is none → find the customer's number (its name as in §1b) and its projects. More than
+  one project fits → ask which one:
+
+  ```text
+  List_Issues_PAG75105
+    filter: contains(tolower(customerName),'<customer>')     select: customerCode,projectID
+    orderby: lastModifyDate desc   top: 20
+  List_Projects_PAG75102
+    filter: customerNo eq '<customerCode>' and active eq true and internal eq false
+    select: projectID,projectDescription
+  ```
+
+Save the answer, in the developer's words, and send the lines it prints as in §5c. The guard
+shows the developer this one before it goes out:
+
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/tools/issue/note.py" save --customer <customerCode> --project <projectID> <<'NOTA'
+**Lavoro senza Issue, <data di oggi>**
+**App:** <nome dell'app>
+**Cosa:** …
+**Perché:** …
+NOTA
+```
+
+Say in one line how it went, the rest as in §5d:
+
+- sent → `Risposta mandata al project manager.`
+- refused (the project is internal or not active, its project manager does not receive these
+  messages) → `note.py refused <requestId>` and `La risposta resta su questo PC: <cosa ha
+  risposto Business Central>. Scrivila tu al project manager.`
 
 ## Rules
 
