@@ -50,11 +50,11 @@ This will:
 bc-dev can ask two questions: whether the estimate of the Issue is enough (at half of it, at 80%
 when it is over 8 hours; the answer goes in the note on the Issue), and what the work is for when
 a customer's app is changed without an Issue (once a week per app; the answer goes to the project
-manager). They ship switched off. Tell the developers first, then:
+manager). They are on.
 
-**To turn them on for everybody, write `on` in place of `off` in `claude-plugin/tools/issue/questions.txt` and run `/ship-plugin patch`.** To turn them off again, the same with `off`.
+**To turn them off for everybody, write `off` in place of `on` in `claude-plugin/tools/issue/questions.txt` and run `/ship-plugin patch`.** To turn them on again, the same with `on`.
 
-For one PC only: `setx ALDC_ISSUE_QUESTIONS on` (or `off`), then restart Claude Code.
+For one PC only: `setx ALDC_ISSUE_QUESTIONS off` (or `on`), then restart Claude Code.
 
 ## Agents
 
