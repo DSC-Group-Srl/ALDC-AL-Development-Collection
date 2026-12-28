@@ -15,7 +15,7 @@ Every DSC AL repo is created from one of two template repos in `DSC-Group-Srl`, 
 
 **Identify the flavour before saying anything about a repo**: read `.github/AL-Go-Settings.json`
 `type`; AppSource repos also carry `PublishToAppSource.yaml`, `deliverToAppSource` in
-`.AL-Go/settings.json`, `app/AppSourceCop.json` and the `CustomJobSignLocal` job in `CICD.yaml`.
+`.AL-Go/settings.json`, `app/AppSourceCop.json` and `trustedSigning` in `.github/AL-Go-Settings.json`.
 
 Shared layout, from the templates: `app/` (appFolders), `app-test/` (testFolders),
 `app-performance/` (bcptTestFolders), `app-pagescripting/*.yml` (pageScriptingTests), `guides/`,
@@ -253,7 +253,7 @@ permissions. Exceptions to the repository standard go to the BU Manager.
 
 | Workflow (file) | Trigger | What it does | HITL |
 |---|---|---|---|
-| **CI/CD** (`CICD.yaml`) | push to `main` (PTE template also `release/*`, `feature/*`), dispatch | Build + test all projects, deploy to environments with continuous deployment on that branch, deliver (AppSource), ALDoc. AppSource adds `CustomJobSignLocal` (§6) before Deploy/Deliver | dispatch on `test`: low-risk, still confirm |
+| **CI/CD** (`CICD.yaml`) | push to `main` (PTE template also `release/*`, `feature/*`), dispatch | Build + test all projects, deploy to environments with continuous deployment on that branch, deliver (AppSource), ALDoc. AppSource signs the apps inside the Build job (§6) | dispatch on `test`: low-risk, still confirm |
 | **Pull Request Build** (`PullRequestHandler.yaml`) | PR into `main`, merge queue | Build + test the PR. This is the PR's required check | automatic |
 | **Rebuild Test Branch** (`RebuildTestBranch.yaml`) | cron `0 1 * * *`, dispatch | §1. DSC-custom | dispatch: confirm (it force-replaces `test`) |
 | **Publish To Environment** (`PublishToEnvironment.yaml`) | dispatch | `appVersion` (`current`·`prerelease`·`draft`·`latest`·`x.y.z`·`PR_<id>`; `x.y.z` is the build artifact version, not the release tag, see §2) to `environmentName` (mask, `PROD*`, `*`); `createEnvIfNotExists` | **always**: it mutates a live tenant |
@@ -351,9 +351,16 @@ keys, because AL-Go ignores unknown ones without a warning.
   servers, Windows + Docker + PowerShell 7+, needed for BC containers. GitHub-hosted runners are
   for .NET/Node web apps and Docker images, and for Template Sync (`ubuntu-latest`). A job stuck in *Queued* means no matching runner is online. That is a
   question for CI/CD admins, not a code problem.
-- **AppSource signing**: `CustomJobSignLocal` runs on `[self-hosted, signing]` (the machine with
-  the Sectigo eToken), signs every `.app` with `scsigntool`, re-uploads the artifact, and gates
-  Deploy and Deliver. If that runner is offline, AppSource CI/CD never reaches deploy.
+- **AppSource signing** is automatic, with Azure Artifact Signing (AAS, formerly Trusted
+  Signing). AL-Go's own `Sign` step in the CI/CD Build job signs every `.app` before the artifact
+  is uploaded, on any self-hosted runner and any branch. Nobody signs by hand.
+  - It is driven by `trustedSigning` (`Endpoint`, `Account`, `CertificateProfile`) in
+    `.github/AL-Go-Settings.json`, owned by the `al-appsource` template, and by the org secret
+    `AZURE_CREDENTIALS`. Without `trustedSigning` the step is skipped without an error.
+  - Pull Request Build does not sign. The `al-pte` template has no `trustedSigning`, so PTE apps
+    are not signed.
+  - Azure issues short-lived certificates by itself: many *Expired* ones in the profile is
+    normal, nothing to renew.
 - Secrets, **by name only**. Never read, print, echo or ask for their values, and don't try to
   enumerate them:
   - `GhTokenWorkflow`: GitHub App credential. Lets Rebuild Test Branch push past the `test`
@@ -361,7 +368,8 @@ keys, because AL-Go ignores unknown ones without a warning.
   - `TEMPLATE_SYNC_PAT`: Template Sync
   - `<env>_AuthContext` / `AuthContext`: Deploy / Publish To Environment
   - `AppSourceContext`: Publish To AppSource / deliver
-  - `SIGNING_TOKEN_PASSWORD` plus vars `SIGNING_TOKEN_CONTAINER|CSP|CERTPATH`: signing
+  - `AZURE_CREDENTIALS`: the identity that signs with Azure Artifact Signing. It needs the role
+    *Artifact Signing Certificate Profile Signer* on the certificate profile
   - `DSC_GUIDES_FTP_SERVER`, `DSC_GUIDES_FTP_USERNAME`, `DSC_GUIDES_FTP_PASSWORD` (org secrets)
     plus org variable `DSC_GUIDES_BASE_URL` (`https://dsc-group.net/docs`): Publish guides
   To check whether one exists, the user runs **Troubleshooting** with `displayNameOfSecrets`.
@@ -415,7 +423,10 @@ OR across two `props.*` qualifiers, so owner and referenced customer need two qu
 | Template Sync fails restoring `TEMPLATE.code-workspace` | `.templatesyncignore` still names the old file | point it at `<repo>.code-workspace` (Initialize normally does this) |
 | AppSourceCop / PerTenantExtensionCop errors only in CI | CI runs every analyzer of the flavour | fix locally with `al_compile` and all analyzers on. Don't relax the ruleset to get green |
 | Dependency app not found | `appDependencyProbingPaths` repo/branch wrong, or no successful build there | build the dependency first. Check `release_status` |
-| Job queued forever | no self-hosted runner online (or no `signing` runner for AppSource) | CI/CD admins |
+| Job queued forever | no self-hosted runner online | CI/CD admins |
+| AppSource CI/CD stops at a `CustomJobSignLocal` job | the repo still has the old workflow, from before Azure Artifact Signing | merge its open `[template-sync]` PR (§5), or dispatch Template Sync |
+| `Sign` step fails with an authentication or 403 error | `AZURE_CREDENTIALS` missing or expired, or its identity lacks the signer role (§6) | CI/CD admins |
+| AppSource `.app` built but not signed | `Sign` step skipped: no `trustedSigning` in `.github/AL-Go-Settings.json` | merge the `[template-sync]` PR (§5) |
 | Fails only on Test Next Minor / Next Major | breaking change in the coming BC version | `skill-migrate`. Fix on a PR into `main` |
 
 Read the failing step's log (`--log-failed`) before proposing a fix. AL compile errors in CI

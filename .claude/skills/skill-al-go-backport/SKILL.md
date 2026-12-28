@@ -7,7 +7,7 @@ description: Build a signed backport of a DSC AL-Go AppSource app (dyna-*) for a
 
 A customer on BC `N` needs a product whose `main` already targets BC `N+1`. The backport is
 **the same code as an already-released, already-validated version**, recompiled against BC `N`
-and signed by the same CI. Nothing on `main` or in `.github/` changes.
+and signed by the same CI. Nothing on `main` changes.
 
 Read `skill-al-go-workflows` §1–2 first if you do not know the repo's branch model. This skill
 applies to the `al-appsource` flavour (`.github/AL-Go-Settings.json` `type: "AppSource App"`);
@@ -47,8 +47,18 @@ its PRs against `main` only, so it never touches `release/*`.
 | `.AL-Go/settings.json` | `"artifact": "//27/it/latest"` — compile against real BC `N` symbols; `"skipUpgrade": true` |
 | `.AL-Go/settings.json` of a **dependent** repo | in `appDependencyProbingPaths`, the backported dependency's entry gets `"branch": "release/bc27"` instead of `main` |
 
-Do not change the code, `version`, dependencies' `version`, `.github/` or any workflow. One
-commit: `chore(backport): build 28.2.0 for BC 27`.
+Do not change the code, `version` or dependencies' `version`. One commit:
+`chore(backport): build 28.2.0 for BC 27`.
+
+Leave `.github/` alone too, with one exception: a tag from before Azure Artifact Signing carries
+the old workflow and cannot sign. Check on the branch:
+
+```bash
+grep -c trustedSigning .github/AL-Go-Settings.json      # 0 = old workflow
+```
+
+If it is 0, take `.github/` from `main` (which must already have `trustedSigning`) in its own
+commit, `ci(backport): sign with Azure Artifact Signing`: `git checkout origin/main -- .github`.
 
 ### 3. Build in dependency order
 
@@ -61,7 +71,7 @@ gh run watch <run-id> --exit-status
 
 Dependencies first (Dyna HR before Expense Notes): a dependent repo's build pulls the
 dependency's latest successful build **from the branch named in its probing path**, so that
-build must exist before you dispatch the dependent one. `CustomJobSignLocal` signs on any ref;
+build must exist before you dispatch the dependent one. The Build job signs on any ref;
 Deliver to AppSource stays gated to `main`, so nothing reaches AppSource.
 
 A failing build: `gh run view <run-id> --log-failed`, then Pitfalls below before touching code.

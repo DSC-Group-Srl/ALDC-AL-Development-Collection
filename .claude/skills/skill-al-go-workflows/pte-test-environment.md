@@ -201,7 +201,7 @@ GitHub environments (`gh api repos/DSC-Group-Srl/<repo>/environments`):
 | `Production` | `Production` | `AUTHCONTEXT` (environment secret) | `main` (fujitsu); no policy, any branch (martesana) | Publish To Environment only; no `DeployToProduction`, AL-Go skips production in CI/CD |
 
 No repo-level secrets or variables in either repo: `AUTHCONTEXT` is on each environment, and
-`GHTOKENWORKFLOW`, `TEMPLATE_SYNC_PAT`, `APPSOURCECONTEXT`, `SIGNING_TOKEN_PASSWORD` are
+`GHTOKENWORKFLOW`, `TEMPLATE_SYNC_PAT`, `APPSOURCECONTEXT`, `AZURE_CREDENTIALS` are
 organization secrets.
 
 Rules that follow from it:

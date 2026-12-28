@@ -1,4 +1,10 @@
 # ALDC Core Changelog
+## [11.6.1] - 2026-12-28
+
+### Changed
+
+- **AL-Go signing**: `skill-al-go-workflows` and `skill-al-go-backport` describe Azure Artifact Signing, which signs AppSource apps automatically in the CI/CD Build job. The local signing job, its runner and its secrets are gone from the instructions. New failure rows for repos still on the old workflow, and a check for backports cut from an older tag.
+
 ## [11.6.0] - 2026-12-27
 
 ### Added
