@@ -25,7 +25,7 @@ import threading
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN_ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 RUN_GUARD = os.path.join(HERE, "..", "issue", "run_guard.sh")
-PLUGIN = "bc" if os.path.isfile(RUN_GUARD) else "blz"
+PLUGIN = "bc" if os.path.isdir(os.path.join(HERE, "..", "bc-guard")) else "blz"
 OTHER = "blz" if PLUGIN == "bc" else "bc"
 DIR = ".dsc"
 LEGACY = ".aldc" if PLUGIN == "bc" else ".blz"

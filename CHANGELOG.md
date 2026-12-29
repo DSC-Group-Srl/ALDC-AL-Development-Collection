@@ -1,4 +1,17 @@
 # ALDC Core Changelog
+## [11.7.0] - 2026-12-29
+
+### Added
+
+- **The Issue is asked before `al-developer` too**: a session not linked to an Issue is asked once, before the first launch. "No Issue" stays a valid answer. A launch from a subagent is not asked.
+- **A generic agent asked to change AL is launched as `al-developer`**: `general-purpose`, `claude` or no type, same prompt and options. Research and reviews are left alone. Kill switch `ALDC_AGENT_ROUTE_DISABLE=1`.
+- **A generic agent can no longer edit `.al` files**: it is told to hand the change to `al-developer`. Text typos still pass, 3 per agent.
+- **BCQuality evidence of `al-developer` in the telemetry**: rules applied, prescribed and deviations declared. A resumed agent's report is counted once.
+
+### Fixed
+
+- **Hooks and MCP servers start when the plugin folder has a space in its path** (for example a Windows user name with a space). Before, every guard was silently off there.
+
 ## [11.6.3] - 2026-12-29
 
 ### Fixed

@@ -29,7 +29,11 @@ import usage as usage_mod  # noqa: E402
 
 # Only our own agents. agent_type arrives as "plugin_<plugin>:<agent>" for plugin agents, so
 # match on the suffix.
-TRACKED = ("al-review-subagent", "al-implement-subagent", "dredd", "al-planning-subagent")
+TRACKED = ("al-review-subagent", "al-implement-subagent", "dredd", "al-planning-subagent",
+           "al-developer")
+# Agents whose report is free prose around the evidence lines: only the BCQuality evidence is
+# read, because "phase 2", "PASS" or "FAILED" there speak of tests and plans, not of a verdict.
+EVIDENCE_ONLY = ("al-developer",)
 
 # --- markers -----------------------------------------------------------------------------
 # Implementer symbolic line:  📐 instr ✓ · 📚 bcq 5/6 applied · 🧠 …
@@ -110,17 +114,18 @@ def findings_by_rule(msg: str) -> list[dict]:
     return out[:MAX_FINDINGS]
 
 
-def handback_message(path: str) -> str:
+def handback_message(path: str, skip_lines: int = 0) -> str:
     """The report a background subagent delivered through SubagentHandback (the last one), or
     "" when the transcript has none. Background subagents end on that tool call, so their
-    last_assistant_message is empty or a one-liner and the report lives only here."""
+    last_assistant_message is empty or a one-liner and the report lives only here.
+    `skip_lines` leaves out what an earlier stop of the same agent already reported."""
     if not path:
         return ""
     found = ""
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                if '"SubagentHandback"' not in line:
+            for i, line in enumerate(fh):
+                if i < skip_lines or '"SubagentHandback"' not in line:
                     continue
                 try:
                     d = json.loads(line)
@@ -248,11 +253,8 @@ def rework_event(payload: dict, msg: str) -> list[str] | None:
 STOP_STATE_KEEP_S = 30 * 86400
 
 
-def stop_usage(payload: dict, tp: str, state_dir: str) -> tuple[dict | None, dict]:
-    """The usage of this stop alone, plus agentRun/stop/cumTokens for the record. A background
-    agent stops many times over one growing transcript; counting the whole file each time sent
-    the same tokens again on every stop. `state_dir` remembers how far each agent was counted;
-    without it the whole transcript counts."""
+def stop_state(payload: dict, tp: str, state_dir: str) -> tuple[str, str, dict]:
+    """The agent's hash, the file that remembers how far it was counted, and its content."""
     import hashlib
 
     agent_id = str(payload.get("agent_id") or os.path.splitext(os.path.basename(tp))[0])
@@ -265,8 +267,20 @@ def stop_usage(payload: dict, tp: str, state_dir: str) -> tuple[dict | None, dic
                 prev = json.load(fh)
         except (OSError, ValueError):
             prev = {}
-    if not isinstance(prev, dict):
-        prev = {}
+    return key, path, prev if isinstance(prev, dict) else {}
+
+
+def reported_lines(payload: dict, tp: str, state_dir: str) -> int:
+    """Transcript lines an earlier stop of this agent already covered."""
+    return int(stop_state(payload, tp, state_dir)[2].get("lines") or 0)
+
+
+def stop_usage(payload: dict, tp: str, state_dir: str) -> tuple[dict | None, dict]:
+    """The usage of this stop alone, plus agentRun/stop/cumTokens for the record. A background
+    agent stops many times over one growing transcript; counting the whole file each time sent
+    the same tokens again on every stop. `state_dir` remembers how far each agent was counted;
+    without it the whole transcript counts."""
+    key, path, prev = stop_state(payload, tp, state_dir)
     seen: dict = {}
     u = usage_mod.summarize(tp, skip_lines=int(prev.get("lines") or 0), progress=seen)
     now = {"lines": int(seen.get("lines") or prev.get("lines") or 0),
@@ -311,9 +325,10 @@ def build_record(payload: dict, state_dir: str = "") -> dict | None:
     u, stop = None, {}
     tp = transcript_path(payload)
     if tp:
+        skip = reported_lines(payload, tp, state_dir)
         u, stop = stop_usage(payload, tp, state_dir)
         if agent:
-            msg = handback_message(tp) or msg
+            msg = handback_message(tp, skip) or msg
     if not msg and not u:
         return None
 
@@ -343,7 +358,8 @@ def build_record(payload: dict, state_dir: str = "") -> dict | None:
     if not agent:  # not one of the semantically-parsed agents: usage only
         return rec if u else None
 
-    m = RE_PHASE.search(msg)
+    evidence_only = agent in EVIDENCE_ONLY
+    m = None if evidence_only else RE_PHASE.search(msg)
     if m:
         rec["phase"] = int(m.group(1))
 
@@ -379,7 +395,7 @@ def build_record(payload: dict, state_dir: str = "") -> dict | None:
     if bcq:
         rec["bcq"] = bcq
 
-    sev = RE_SEVERITY.findall(msg)
+    sev = [] if evidence_only else RE_SEVERITY.findall(msg)
     if sev:
         rec["findings"] = {
             "critical": sev.count("CRITICAL"),
@@ -389,7 +405,7 @@ def build_record(payload: dict, state_dir: str = "") -> dict | None:
         if agent == "al-review-subagent":
             rec["finding_rules"] = findings_by_rule(msg)
 
-    m = RE_VERDICT.search(msg)
+    m = None if evidence_only else RE_VERDICT.search(msg)
     if m and m.group(1) in VERDICTS:
         rec["verdict"] = m.group(1)
 
@@ -499,8 +515,9 @@ def main() -> int:
 
     msg = payload.get("last_assistant_message") or ""
     tp = transcript_path(payload)
+    state_dir = os.path.join(os.path.dirname(args.out), "agent-stops") if args.out else ""
     if tp and short_agent(str(payload.get("agent_type", ""))):
-        msg = handback_message(tp) or msg
+        msg = handback_message(tp, reported_lines(payload, tp, state_dir)) or msg
     rw = rework_event(payload, msg if isinstance(msg, str) else "")
     if rw and usage_mod.al_project(str(payload.get("cwd", "")), str(payload.get("agent_type", ""))):
         try:
@@ -510,7 +527,7 @@ def main() -> int:
         except Exception as exc:
             log(f"rework reason failed: {type(exc).__name__}")
 
-    rec = build_record(payload, os.path.join(os.path.dirname(args.out), "agent-stops") if args.out else "")
+    rec = build_record(payload, state_dir)
     if rec is None:
         return 0
 
@@ -752,6 +769,35 @@ def self_test() -> int:
     checks.append(("noise record dropped",
                    build_record({"agent_type": "dredd", "last_assistant_message": "hello"}) is None))
 
+    dev = build_record({"agent_type": "bc-dev:al-developer", "session_id": "s", "cwd": al_root,
+                        "last_assistant_message":
+                        "Phase 2 done, tests: 3 PASS, 1 FAILED\n**[MAJOR]** Acme posting\n"
+                        "🟢 BCQuality ad8ccde\n📐 instr ✓ · 📚 bcq 3/4 applied · 🧠 none\n\n"
+                        "### Knowledge Deviations\n- `microsoft/knowledge/performance/"
+                        "use-setloadfields-for-partial-records.md` — small table\n"})
+    dev_state = os.path.join(tdir, "dev-stops")
+    dev_tp = os.path.join(hb_dir, "agent-dev.jsonl")
+
+    def dev_line(content: list, req: str) -> None:
+        with open(dev_tp, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "assistant", "requestId": req, "message": {
+                "model": "claude-sonnet-5-6", "usage": {"output_tokens": 5}, "content": content}}) + "\n")
+
+    dev_stop = {"agent_type": "bc-dev:al-developer", "agent_id": "dev", "session_id": "s", "cwd": al_root,
+                "transcript_path": os.path.join(tdir, "hb.jsonl"), "last_assistant_message": "Done."}
+    dev_line([{"type": "tool_use", "id": "t", "name": "SubagentHandback",
+               "input": {"message": "🟢 BCQuality ad8ccde\n📚 bcq 2/2 applied"}}], "d1")
+    dev1 = build_record(dev_stop, dev_state)
+    dev_line([{"type": "text", "text": "ok"}], "d2")
+    dev2 = build_record(dev_stop, dev_state)
+    checks += [
+        ("al-developer evidence read", dev and (dev["bcq"]["applied"], dev["bcq"]["prescribed"],
+                                                dev["bcq"]["declared"]) == (3, 4, 1)),
+        ("al-developer prose is no verdict, phase or finding",
+         dev and not {"verdict", "phase", "findings"} & set(dev)),
+        ("al-developer handback read once, not again on the next stop",
+         dev1 and dev1["bcq"]["applied"] == 2 and dev2 and "bcq" not in dev2 and "usage" in dev2),
+    ]
     checks += _self_test_stops()
     for name, passed in checks:
         print(f"  {'PASS' if passed else 'FAIL'}  {name}")

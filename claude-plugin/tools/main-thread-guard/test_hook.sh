@@ -35,5 +35,15 @@ case "$out" in *"file .al. Delega con Task ad al-developer"*"non incollare il co
 out="$(printf '{"session_id":"c","agent_type":"bc-dev:al-developer","tool_name":"Write","tool_input":{"file_path":"/a/b.al"}}' | bash "$H")"
 if [ -z "$out" ]; then echo "ok   subagent passes"; else echo "FAIL subagent passes"; FAIL=1; fi
 
+gen() { printf '{"session_id":"%s","agent_type":"%s","agent_id":"%s","tool_name":"Edit","tool_input":{"file_path":"/a/b.al","old_string":"%s","new_string":"%s"}}' "$@" | bash "$H"; }
+for a in general-purpose claude; do
+  out="$(gen g "$a" a1 "X := 1;" "X := 2;")"
+  case "$out" in *"agente generico"*"bc-dev:al-developer"*) echo "ok   $a is stopped and sent to bc-dev:al-developer" ;; *) echo "FAIL $a edit: ${out:0:200}"; FAIL=1 ;; esac
+done
+out="$(gen g general-purpose a1 "Caption = 'Custmer';" "Caption = 'Customer';")"
+[ -z "$out" ] && echo "ok   generic agent: text typo passes" || { echo "FAIL generic typo: ${out:0:200}"; FAIL=1; }
+out="$(gen g fork a2 "X := 1;" "X := 2;")"
+[ -z "$out" ] && echo "ok   other agent types pass" || { echo "FAIL other agent types"; FAIL=1; }
+
 rm -rf "$TMPDIR"
 exit "$FAIL"

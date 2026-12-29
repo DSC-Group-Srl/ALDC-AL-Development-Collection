@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# PreToolUse guard on Task/Agent: a conductor run does not start until someone has said which
-# Business Central Issue it belongs to. Routed here by tools/hooks/pretooluse.sh.
+# PreToolUse guard on Task/Agent: al-conductor and al-developer do not start until someone has
+# said which Business Central Issue the work belongs to. Routed here by tools/hooks/pretooluse.sh.
 #
 # Why: a run is the unit DSC's estimation model learns from (planned size, measured minutes,
 # tokens), and it is only usable when it carries the Issue it was planned and billed on. Up to
@@ -9,7 +9,11 @@
 # already names the Issue; this guard covers the other case — the run is about to start and
 # nobody was asked.
 #
-# A launch of al-conductor (bare or bc-dev:al-conductor) passes when
+# al-developer is asked since 11.7: 73% of the AL sessions carried no Issue, and most of them never
+# start a conductor. It is asked only when the main thread launches it, because a subagent cannot
+# ask the user; without python or a session id the answer cannot be recorded, so it passes.
+#
+# A launch of al-conductor or al-developer (bare or bc-dev:) passes when
 #   - the spec of the checked-out branch says so: a header line `**BC Issue:** 4821|none` in an
 #     in-progress spec whose `**Branch:**` is this branch, or
 #   - the session already holds the answer (tools/metrics/emit.py AldcIssue issueNo=<n|none>,
@@ -40,7 +44,8 @@
 # again and, when another interpreter comes back, runs the gate once more with it. Only a gate
 # that still cannot run becomes the "failed to run" ask.
 #
-# Telemetry: the Issue deny emits hook_event issue-run-guard deny no-bc-issue <inputChars> (B5).
+# Telemetry: the Issue deny emits hook_event issue-run-guard deny no-bc-issue <inputChars> (B5),
+# no-bc-issue-developer for al-developer.
 # The "failed to run" ask emits hook_event issue-run-guard ask gate-not-run <inputChars>, in the
 # background, so it never delays or changes the answer (a crash inside spec_guard.py already
 # emits its own internal-error and is not counted again).
@@ -98,10 +103,8 @@ if [ "${ALDC_SPEC_GUARD_DISABLE:-}" != "1" ] && [ -f "$sg" ]; then
     break
   done
 fi
-case "${sub##*:}" in
-  al-developer) allow ;;
-esac
-
+agent="${sub##*:}"
+[ "$agent" = al-developer ] && [ "${HOOK_AGENT:-main}" != main ] && allow
 
 PY=""
 # Only an interpreter that runs: on Windows `python3` is often the Microsoft Store stub, which
@@ -117,7 +120,7 @@ printf '%s' "$INPUT" | grep -qiE 'BC Issue:?(\*\*)?:?[[:space:]]*`?none([^0-9A-Z
 
 # 1. No python or no session id: the metrics side cannot record anything, keep the brief rule.
 if [ -z "$PY" ] || [ -z "$sid" ]; then
-  { [ -n "$brief_no" ] || [ -n "$brief_none" ]; } && allow
+  { [ "$agent" = al-developer ] || [ -n "$brief_no" ] || [ -n "$brief_none" ]; } && allow
 fi
 
 # 2. The session already holds the user's answer (a number or none).
@@ -151,6 +154,8 @@ if [ -n "$branch" ]; then
   done < <(find . -maxdepth 5 -path '*/requirements/in-progress/*' -name '*.spec.md' 2>/dev/null)
 fi
 
-hook_event issue-run-guard deny no-bc-issue "${#INPUT}" >/dev/null 2>&1 || true
+rule=no-bc-issue
+[ "$agent" = al-developer ] && rule=no-bc-issue-developer
+hook_event issue-run-guard deny "$rule" "${#INPUT}" >/dev/null 2>&1 || true
 printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' \
-  "ALDC Issue: il conductor parte solo dopo che l'utente ha detto a quale Issue di Business Central appartiene il lavoro, e nessuno lo ha ancora chiesto. Prima individua la Issue probabile con bc-dev:skill-bc-issue: la proprietà customer del repository più le Issue aperte assegnate a questo sviluppatore (tools/issue/whoami.sh dà l'e-mail aziendale dell'account gh, List_Employees la collega al dipendente). Poi PROPONILA con AskUserQuestion: 'È questa la Issue di Business Central per questo lavoro?', con la candidata migliore per prima, fino ad altre due, 'Nessuna Issue per questo lavoro' e la risposta libera per un altro numero. Non collegare mai una Issue senza il sì dell'utente; una Issue senza stima è normale. Se la connessione businesscentral non ha fatto l'accesso, chiedi direttamente il numero, con la stessa opzione 'Nessuna Issue'. Poi registra la risposta dove la leggono gli script: nella riga di intestazione della spec '**BC Issue:** <number> (<reference>)' o '**BC Issue:** none' (se il requisito ha una spec), e 'BC Issue: <number|none>' nel brief che passi ad al-conductor. Se la risposta è 'Nessuna Issue', registra anche: python <bc-dev plugin>/tools/metrics/emit.py AldcIssue issueNo=none source=user (un brief che dice solo 'BC Issue: none' non basta). Dopo, rilancia al-conductor. Non indovinare un numero e non scrivere 'none' senza aver chiesto."
+  "ALDC Issue: $agent parte solo dopo che l'utente ha detto a quale Issue di Business Central appartiene il lavoro, e nessuno lo ha ancora chiesto. Prima individua la Issue probabile con bc-dev:skill-bc-issue: la proprietà customer del repository più le Issue aperte assegnate a questo sviluppatore (tools/issue/whoami.sh dà l'e-mail aziendale dell'account gh, List_Employees la collega al dipendente). Poi PROPONILA con AskUserQuestion: 'È questa la Issue di Business Central per questo lavoro?', con la candidata migliore per prima, fino ad altre due, 'Nessuna Issue per questo lavoro' e la risposta libera per un altro numero. Non collegare mai una Issue senza il sì dell'utente; una Issue senza stima è normale. Se la connessione businesscentral non ha fatto l'accesso, chiedi direttamente il numero, con la stessa opzione 'Nessuna Issue'. Poi registra la risposta dove la leggono gli script: nella riga di intestazione della spec '**BC Issue:** <number> (<reference>)' o '**BC Issue:** none' (se il requisito ha una spec), e 'BC Issue: <number|none>' nel brief che passi ad $agent. Se la risposta è 'Nessuna Issue', registra anche: python <bc-dev plugin>/tools/metrics/emit.py AldcIssue issueNo=none source=user (un brief che dice solo 'BC Issue: none' non basta). Dopo, rilancia bc-dev:$agent. Si chiede una volta sola per sessione. Se nessuno può rispondere (sessione senza utente), registra issueNo=none source=agent e rilancia. Non indovinare un numero e non scrivere 'none' senza aver chiesto."

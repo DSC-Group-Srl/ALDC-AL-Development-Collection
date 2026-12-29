@@ -220,7 +220,26 @@ rgspec '**Complexity:** MEDIUM'
 rg "spec without the line: denied" DENY "$(task Task bc-dev:al-conductor 'Run the plan')" "AskUserQuestion"
 printf '# other\n\n**Branch:** `feature/other`\n**BC Issue:** 77\n' > "$RGSPEC"
 rg "a spec of another branch does not count" DENY "$(task Task bc-dev:al-conductor 'Run the plan')" "AskUserQuestion"
-rg "other agents are not asked" SILENT "$(task Task bc-dev:al-developer 'Fix the typo')"
+rg "al-developer without an Issue: denied, told to ask" DENY "$(task Task bc-dev:al-developer 'Fix the typo')" "rilancia bc-dev:al-developer"
+RGSID=rg-session-4
+rg "al-developer with the Issue in the brief: allowed" SILENT "$(task Task bc-dev:al-developer 'Fix the typo. BC Issue: 4821')"
+rg "al-developer is asked once per session" SILENT "$(task Task bc-dev:al-developer 'Fix another typo')"
+RGSID=rg-session-5
+from_sub="$(task Task bc-dev:al-developer 'Fix the typo')"
+rg "al-developer launched by a subagent: not asked" SILENT "${from_sub/\"tool_name\"/\"agent_type\":\"bc-dev:al-triage\",\"agent_id\":\"s1\",\"tool_name\"}"
+rg "other agents are not asked" SILENT "$(task Task bc-dev:al-triage 'Find the cause')"
+if [ -n "$PY" ]; then
+  rg "generic agent asked to change AL: gets al-developer's checks" DENY "$(task Agent general-purpose 'Fix the error in Src/Foo.al')" "rilancia bc-dev:al-developer"
+  RGSID=rg-session-4
+  out="$(cd "$RG" && task Agent general-purpose 'Fix the error in Src/Foo.al' | ALDC_SPEC_GUARD_DISABLE=1 bash "$PRE")"
+  case "$out" in *'"deny"'*) bad "generic agent with an Issue was denied" ;;
+    *'"subagent_type": "bc-dev:al-developer"'*'Src/Foo.al'*|*'Src/Foo.al'*'"subagent_type": "bc-dev:al-developer"'*) ok "generic agent asked to change AL: launched as al-developer" ;;
+    *) bad "generic agent rewrite (got: ${out:0:200})" ;; esac
+fi
+rg "generic agent doing research: untouched" SILENT "$(task Agent general-purpose 'Find where Src/Foo.al is used')"
+out="$(cd "$T" && task Agent general-purpose 'Fix the error in Src/Foo.al' | bash "$PRE")"
+[ -z "$out" ] && ok "generic agent outside an AL workspace: untouched" || bad "generic agent outside AL (got: ${out:0:120})"
+RGSID=rg-session-3
 rg "non-bc-dev agents are not asked" SILENT "$(task Agent Explore 'find x')"
 out="$(cd "$RG" && task Task bc-dev:al-conductor 'Run the plan' | ALDC_ISSUE_RUN_GUARD_DISABLE=1 bash "$PRE")"
 [ -z "$out" ] && ok "run-guard kill switch" || bad "run-guard kill switch (got: ${out:0:120})"
@@ -550,6 +569,18 @@ out="$(printf '%s' '{"session_id":"t-pts","tool_name":"Bash","tool_input":{"comm
 [ -z "$out" ] && ok "PostToolUse shell: ordinary command silent" || bad "PostToolUse shell ordinary: ${out:0:200}"
 out="$(printf '%s' '{"session_id":"t-pts-bg","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"dotnet test"},"tool_response":{"stdout":"","backgroundTaskId":"b1","timedOutAfterMs":180000}}' | DSC_WAIT_GUARD_DIR="$T/wg-pts" bash "$PTS")"
 printf '%s' "$out" | grep -q '"PostToolUse"' && ok "PostToolUse shell: moved command reaches wait-guard" || bad "PostToolUse shell moved command: ${out:0:200}"
+
+ROOTDIR="$(cd "$HERE/../.." && pwd)"
+bare="$(cat "$ROOTDIR/hooks/hooks.json" "$ROOTDIR/.mcp.json" "$ROOTDIR/.lsp.json" 2>/dev/null | tr -d ' \r\n' | grep -oE '"/c","[^"]*run-bash\.cmd"' | head -1)"
+[ -z "$bare" ] && ok "every cmd /c run-bash.cmd entry goes through call" || bad "an entry without call does not start from a folder with a space: $bare"
+if command -v cmd >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1; then
+  SP="$T/Mario Rossi"; mkdir -p "$SP"; cp "$ROOTDIR/tools/environment/run-bash.cmd" "$SP/"
+  printf 'printf "%%s|%%s" "$(cat)" "$1"; exit 2\n' > "$SP/s.sh"
+  spw="$(cygpath -m "$SP")"
+  out="$(printf in | MSYS2_ARG_CONV_EXCL='*' cmd /c call "$spw/run-bash.cmd" "$spw/s.sh" Event)"; rc=$?
+  [ "$out" = "in|Event" ] && [ "$rc" -eq 2 ] && ok "a hook starts from a folder with a space, stdin, argument and exit code kept" \
+    || bad "hook from a folder with a space (rc=$rc, got: ${out:0:160})"
+fi
 
 echo
 [ "$FAIL" -eq 0 ] && echo "ALL PASS" || echo "SOME FAILED"

@@ -2,7 +2,9 @@
 rem run-bash.cmd - run a bash script with Git for Windows' bash.exe, never the WSL launcher.
 rem
 rem Usage (from .mcp.json, .lsp.json, hooks.json):
-rem   cmd /c ${CLAUDE_PLUGIN_ROOT}/tools/environment/run-bash.cmd <script.sh> [args...]
+rem   cmd /c call ${CLAUDE_PLUGIN_ROOT}/tools/environment/run-bash.cmd <script.sh> [args...]
+rem "call" is required: without it cmd strips the outer quotes when the plugin folder has a
+rem space in its path (C:\Users\Mario Rossi\...), and no hook or MCP server starts.
 rem
 rem Why (issue #83): "cmd /c bash" lets cmd pick bash from PATH, and on many machines
 rem C:\Windows\System32\bash.exe (the WSL launcher) comes first. The script then runs in the

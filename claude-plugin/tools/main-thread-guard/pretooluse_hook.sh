@@ -8,11 +8,16 @@
 # the call comes from the main thread -- i.e. neither .agent_type nor
 # .agent_id is present in the hook input (both are set only for subagents).
 #
+# Since 11.7 the same holds for the generic agents (`general-purpose`, `claude`): they know none
+# of the AL rules, analyzers or gates. tools/agent-route/ already turns most of these launches
+# into al-developer; this is the net below it. Same fast path, own budget per agent.
+#
 # The deny reason is one short line: the model has already spent the tokens of
 # the denied input, and a brief that repeats the code would spend them again.
 # If the user has explicitly asked for the main thread to write AL itself, set
 # ALDC_MAIN_THREAD_GUARD_DISABLE=1 (per machine / per session).
-# Telemetry: hook_event main-thread-guard deny code-edit <inputChars>.
+# Telemetry: hook_event main-thread-guard deny code-edit <inputChars> (generic-agent-edit when a
+# generic agent was stopped).
 #
 # Fast path (8.6): a *truly* trivial main-thread edit is let through so a typo
 # fix does not need a subagent round trip. ALL of these must hold, otherwise
@@ -49,13 +54,15 @@ AGENT_ID="$(extract_str_field "$INPUT" "agent_id")"
 TOOL_NAME="$(extract_str_field "$INPUT" "tool_name")"
 FILE_PATH="$(extract_str_field "$INPUT" "file_path")"
 
-# Subagent (any kind) -> not our concern; writing AL is their job.
-if [ -n "$AGENT_TYPE" ] || [ -n "$AGENT_ID" ]; then
-  exit 0
-fi
+GENERIC=""
+case "$(printf '%s' "$AGENT_TYPE" | tr '[:upper:]' '[:lower:]')" in
+  general-purpose|claude) GENERIC=1 ;;
+  "") [ -n "$AGENT_ID" ] && exit 0 ;;
+  *) exit 0 ;;
+esac
 
 case "$TOOL_NAME" in
-  Write|Edit) ;;
+  Write|Edit|MultiEdit) ;;
   *) exit 0 ;;
 esac
 
@@ -94,6 +101,7 @@ fast_path_ok() {
   local sid old new
   sid="$(extract_str_field "$INPUT" "session_id")"
   [ -n "$sid" ] || return 1
+  sid="$sid${GENERIC:+-$AGENT_ID}"
   sid="$(printf '%s' "$sid" | tr -c 'A-Za-z0-9_-' '_')"
   [ -n "$sid" ] || return 1
   old="$(trim_line "$(extract_raw_field "$INPUT" "old_string")")"
@@ -118,6 +126,13 @@ fi
 hook_event() { :; }
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/../metrics/hook_event.sh" >/dev/null 2>&1 || true
 tin="${INPUT#*\"tool_input\"}"; [ "$tin" = "$INPUT" ] && tin=""
-hook_event main-thread-guard deny code-edit "${#tin}" >/dev/null 2>&1 || true
+rule=code-edit
+[ -n "$GENERIC" ] && rule=generic-agent-edit
+hook_event main-thread-guard deny "$rule" "${#tin}" >/dev/null 2>&1 || true
+
+if [ -n "$GENERIC" ]; then
+  printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Bloccato: un agente generico non scrive file .al, nemmeno dalla shell. Se hai il tool Agent, lancia bc-dev:al-developer e descrivi la modifica senza incollare il codice. Altrimenti fermati e riporta a chi ti ha lanciato: cosa va cambiato, in quali file e perché, così lancia lui al-developer."}}'
+  exit 0
+fi
 
 printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Bloccato: il thread principale non scrive file .al. Delega con Task ad al-developer; descrivi la modifica, non incollare il codice nel brief."}}'

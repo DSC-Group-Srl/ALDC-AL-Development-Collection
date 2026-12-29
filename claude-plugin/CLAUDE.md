@@ -171,7 +171,7 @@ Headline fact (get this into any prose referencing multi-project builds): **`al_
 ## Hook wiring — one bash process per event
 
 Every hook, `.mcp.json` al-mcp and `.lsp.json` launch bash through
-`cmd /c tools/environment/run-bash.cmd <script>`, never a bare `bash`: `cmd /c bash` can resolve
+`cmd /c call tools/environment/run-bash.cmd <script>` (`call` keeps the quotes: without it nothing starts when the plugin folder has a space in its path), never a bare `bash`: `cmd /c bash` can resolve
 `C:\Windows\System32\bash.exe` (the WSL launcher) and run the script in the default WSL distro,
 which kills al-mcp with `CONNECTION_CLOSED` (issue #83). The wrapper picks Git Bash explicitly.
 
@@ -196,7 +196,8 @@ guards included (issue #77). So `hooks/hooks.json` has **one bash entry per even
   only; kill switch `ALDC_FRESHDESK_GUARD_DISABLE=1`), `mcp__plugin_bc-dev_businesscentral__*`
   to `bc-guard` (only `List_` actions run on DSC's Business Central; `Create_ProductRangeClaim`
   → human ask; a saved work note, `Create_IssueNoteRequest` → runs on the session's own Issue,
-  human ask on any other; kill switch `ALDC_BC_GUARD_DISABLE=1`), Task/Agent to `issue/run_guard.sh` (a conductor run starts
+  human ask on any other; kill switch `ALDC_BC_GUARD_DISABLE=1`), Task/Agent to `agent-route/launch_hook.sh` (a generic agent asked to change AL is
+  launched as `al-developer`; kill switch `ALDC_AGENT_ROUTE_DISABLE=1`), then `issue/run_guard.sh` (`al-conductor` and `al-developer` start
   only once the Business Central Issue was asked; kill switch
   `ALDC_ISSUE_RUN_GUARD_DISABLE=1`), Monitor to `wait-guard`, and other tools to `wait-guard`
   only while a wait is armed (`tools/wait-guard/`; kill switch `DSC_WAIT_GUARD_DISABLE=1`).
@@ -245,7 +246,8 @@ and stays in English; the voice hook tells the agent to relay it in Italian. The
 | al-go-guard | appends missing fixed inputs to one `gh workflow run`; strips added CLAUDE.md/memory lines that turn them off | explicit `=false`, JSON inputs, `/dispatches`, compound commands |
 | freshdesk-guard | public note → private, then asks | allowlist, budget |
 | merge guard | — (parses variables, loops, `cd`, heredocs; login cached 24 h) | asks only for a PR someone else opened, or one it cannot identify |
-| main-thread / conductor guard | — (one-line deny; conductor matches `bc-dev:al-conductor`) | code edits from the main thread or the conductor |
+| agent-route | launch of a generic agent (`general-purpose`, `claude`, no type) whose prompt orders an AL change → `bc-dev:al-developer`, same prompt and options | never |
+| main-thread / conductor guard | — (one-line deny; conductor matches `bc-dev:al-conductor`) | code edits from the main thread, a generic agent (text typos pass, 3 per session or agent) or the conductor. Shell writes are not covered |
 | spec-guard | — (warns on deferral wording, never denies a write) | conductor or developer-with-spec launch while a new-template spec has open questions, an exclusion without a recorded exclude answer, or an empty coverage cell (old template: migrate note only; errors or several candidate specs: ask); an agent write to `.dsc/answers.jsonl` |
 | bc-guard | — | every write to DSC's Business Central (no read-only `Get_*` actions exist), bar a work note saved by `tools/issue/note.py`: allowed on the session's own Issue, asked on any other |
 
@@ -354,6 +356,8 @@ telemetry and the prediction model join on one key.
   or the session holds it (`emit.py AldcIssue issueNo=<n|none>`). A number in the brief passes
   and the guard links the session to it itself (`source=brief`); `none` in the brief alone does
   not (since 10.1: on 9.x most runs started that way with no Issue and no trace of an answer).
+  The same holds for `al-developer` since 11.7, when the main thread launches it (a subagent cannot ask;
+  telemetry rule `no-bc-issue-developer`): 73% of the AL sessions carried no Issue.
   The deny tells the main thread to ask the user with `AskUserQuestion`. "None" is a valid,
   recorded answer, so it never blocks for good. AldcRunStart and AldcEstimate carry
   `issueState` = `linked` | `none` | `unanswered`. Kill switch `ALDC_ISSUE_RUN_GUARD_DISABLE=1`.
@@ -420,7 +424,7 @@ Four findings from the Application Insights data and from local transcripts, and
 ## Quality metrics
 
 `hooks/hooks.json` wires a `SubagentStop` hook (`tools/metrics/capture_subagent.sh` →
-`parse_subagent.py`) that turns the symbolic markers the agents emit — the implementer's
+`parse_subagent.py`) that turns the symbolic markers the agents emit — the implementer's and al-developer's
 `📚 bcq {applied}/{prescribed}`, its `### Knowledge Deviations`, the review's
 `**BCQuality accounting:**` block — into JSONL records. `/bc-dev:al-metrics` aggregates them
 via `tools/metrics/report.py`.

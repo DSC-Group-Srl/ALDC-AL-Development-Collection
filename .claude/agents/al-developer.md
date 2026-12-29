@@ -136,7 +136,9 @@ lane. Read it once per session before writing AL; do not improvise its marker sh
 8. **Report.** What changed (objects, files), build status (errors, new warnings, pre-existing
    warnings left alone with file:line), the static pass (findings fixed, each `lint-fp:<slug>`
    with its reason and the feedback issue, or "al-lint did not run — gate failed"), test results from the lane, then the evidence line and
-   `### Knowledge Deviations` exactly as contract §2 specifies. Declare loaded skills in the
+   `### Knowledge Deviations` exactly as contract §2 specifies: the metrics parser reads
+   `🟢 BCQuality <sha>` and `📚 bcq {applied}/{prescribed} applied` (`📚 bcq none` when you
+   skipped the worklist), so never paraphrase them. Declare loaded skills in the
    `🧠` segment — once, not in a separate blockquote. When you changed lines committed earlier
    (not in this task), add one line `Rework: <reason>`, reason one of `bug`,
    `requirement-change`, `review-finding`, `refactor`, `other` — no extra command.

@@ -41,8 +41,11 @@
 #                                bar two writes: claiming an AppSource object ID range asks
 #                                the user, the work note goes out by itself on the
 #                                session's own Issue and asks the user on any other)
-#        Task|Agent           -> tools/issue/run_guard.sh (a conductor run starts only once
-#                                the user has been asked which Business Central Issue it is)
+#        Task|Agent           -> tools/agent-route/launch_hook.sh (a generic agent asked to change
+#                                AL code is launched as al-developer instead),
+#                                then tools/issue/run_guard.sh (al-conductor and al-developer
+#                                start only once the user has been asked which Business Central
+#                                Issue it is)
 #      any other tool         -> tools/wait-guard/pretooluse_hook.sh, but only while this agent's
 #                                wait is armed (it disarms on real work); otherwise exit 0,
 #                                silent. The same wait-guard runs after the routed guards of
@@ -74,6 +77,7 @@
 # Each guard keeps its own kill switch (ALDC_READ_GUARD_DISABLE, ALDC_MAIN_THREAD_GUARD_DISABLE,
 # ALDC_ALGO_GUARD_DISABLE, ALDC_MERGE_GUARD_DISABLE,
 # ALDC_FRESHDESK_GUARD_DISABLE, DSC_COMMENT_GUARD_DISABLE, ALDC_BC_GUARD_DISABLE, ALDC_ISSUE_RUN_GUARD_DISABLE,
+# ALDC_AGENT_ROUTE_DISABLE,
 # ALDC_METRICS_ALIVE_DISABLE, DSC_WAIT_GUARD_DISABLE, ALDC_SPEC_GUARD_DISABLE). Self-test: tools/hooks/test_dispatchers.sh.
 
 set -uo pipefail
@@ -125,7 +129,7 @@ case "$tool" in
   Write|Edit|MultiEdit) guards=("conductor-guard/pretooluse_hook.sh" "comment-guard/pretooluse_hook.sh" "spec-guard/write_check.sh" "al-go-guard/pretooluse_hook.sh" "main-thread-guard/pretooluse_hook.sh") ;;
   mcp__plugin_bc-dev_freshdesk__*) guards=("freshdesk-guard/pretooluse_hook.sh") ;;
   mcp__plugin_bc-dev_businesscentral__*) guards=("bc-guard/pretooluse_hook.sh") ;;
-  Task|Agent)           guards=("issue/run_guard.sh") ;;
+  Task|Agent)           guards=("agent-route/launch_hook.sh" "issue/run_guard.sh") ;;
   *)                    [ "$armed" = "1" ] || exit 0; guards=() ;;
 esac
 

@@ -158,8 +158,8 @@ Rules for the proposal:
 - The `businesscentral` connection is not signed in → you cannot derive anything: ask for the
   number directly, with the same "No Issue" option.
 
-**Before a conductor run this always happens.** A guard (`tools/issue/run_guard.sh`) denies
-launching `al-conductor` until the answer is on record: the spec header says
+**Before `al-conductor` or `al-developer` this always happens.** A guard (`tools/issue/run_guard.sh`)
+denies launching them until the answer is on record: the spec header says
 `**BC Issue:** <number>` or `none`, or the session holds it (the `emit.py AldcIssue` line in §2).
 A number in the brief is enough (the guard records it itself); `BC Issue: none` in the brief
 alone is not: run the `issueNo=none` line first.
