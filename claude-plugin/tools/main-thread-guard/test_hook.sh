@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Self-test for pretooluse_hook.sh (deny path + fast path guardrails).
 set -u
+export ALDC_METRICS_EXCLUDE=1 ALDC_METRICS_APPINSIGHTS_DISABLE=1
 H="$(cd "$(dirname "$0")" && pwd)/pretooluse_hook.sh"
 export TMPDIR="$(mktemp -d)"
 FAIL=0

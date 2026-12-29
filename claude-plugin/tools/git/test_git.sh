@@ -3,6 +3,7 @@
 # nudge (tools/claudemd) and the AL-Go guard (tools/al-go-guard, through the real PreToolUse
 # dispatcher). Local bare repos only, gh stubbed; exits non-zero on any failure.
 set -u
+export ALDC_METRICS_EXCLUDE=1 ALDC_METRICS_APPINSIGHTS_DISABLE=1
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOLS="$(cd "$HERE/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT

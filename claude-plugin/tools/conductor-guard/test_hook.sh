@@ -2,6 +2,7 @@
 # Self-test for conductor-guard: plugin agents arrive prefixed (bc-dev:al-conductor), and the
 # guard must fire for the bare and the prefixed name alike.
 set -u
+export ALDC_METRICS_EXCLUDE=1 ALDC_METRICS_APPINSIGHTS_DISABLE=1
 H="$(cd "$(dirname "$0")" && pwd)/pretooluse_hook.sh"
 FAIL=0
 # case <ALLOW|DENY> <label> <agent_type> <tool> <path>
