@@ -312,7 +312,9 @@ telemetry and the prediction model join on one key.
   what is missing, which problems came up; API page 75123, `skill-bc-issue` §5). `tools/issue/note.py` holds the
   rules and the texts: a note is due when the session is linked to an Issue and the developer
   has committed something since the last one; the Stop hook then asks Claude for it, at most
-  every 4 hours. The note is a file on the PC (`~/.claude/aldc-plugin-data/issue-notes/`) until
+  every 4 hours, and not while an agent works in the background (a background command or monitor
+  does not count). Every step is an `AldcHook` event with `hook=issue-note`: asked, saved, sent,
+  refused. The note is a file on the PC (`~/.claude/aldc-plugin-data/issue-notes/`) until
   Business Central confirms it: with no connection, no credits or the page not published it
   waits, and is offered again once a day. Its `requestId` never changes, so sending it twice
   writes one note. The guard lets through only that action with the parameters of a saved note:

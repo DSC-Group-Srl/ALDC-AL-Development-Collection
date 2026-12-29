@@ -170,7 +170,7 @@ STRING_KEYS = {"tier", "lane", "outcome", "result", "action", "hook", "decision"
 ENUM_VALUES = {"estSource": {"stima-sviluppo", "manual", "none"},
                "hook": {"read-guard", "wait-guard", "comment-guard", "conductor-guard", "main-thread-guard",
                         "al-go-guard", "merge-guard", "bc-guard", "freshdesk-guard", "issue-run-guard",
-                        "spec-guard", "startup-hint"},
+                        "spec-guard", "startup-hint", "issue-note"},
                "decision": {"deny", "ask", "fix", "warn", "allow"},
                "via": {"read", "shell"},
                "source": {"spec", "user", "freshdesk", "history", "branch", "brief", "agent"},
@@ -1674,7 +1674,7 @@ def _self_test_hook_event(cwd: str) -> list[tuple[str, bool]]:
         ("hook names: every guard of the spec is known",
          ENUM_VALUES["hook"] >= {"read-guard", "wait-guard", "comment-guard", "conductor-guard",
                                  "main-thread-guard", "al-go-guard", "merge-guard", "bc-guard",
-                                 "freshdesk-guard", "issue-run-guard", "spec-guard", "startup-hint"}),
+                                 "freshdesk-guard", "issue-run-guard", "spec-guard", "startup-hint", "issue-note"}),
     ]
 
 

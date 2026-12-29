@@ -118,7 +118,11 @@ o="$(stop)"; empty "only a merge: silent" "$o"
 clocks $((5 * HOUR)) $((5 * HOUR))
 o="$(stop sess-note-0001 plan)"; empty "plan mode: silent" "$o"
 o="$(stop sess-note-0001 auto true)"; empty "already continuing because of a Stop hook: silent" "$o"
-o="$(stop sess-note-0001 auto false '[{"id":"t","type":"subagent"}]')"; empty "waiting for background work: silent" "$o"
+o="$(stop sess-note-0001 auto false '[{"id":"t","type":"subagent"}]')"; empty "an agent works in the background: silent" "$o"
+o="$(stop sess-note-0001 auto false '[{"id":"s","type":"shell"},{"id":"t","type":"subagent"}]')"; empty "an agent and a command: silent" "$o"
+o="$(stop sess-note-0001 auto false '[{"id":"w","type":"workflow"}]')"; empty "a workflow: silent" "$o"
+o="$(stop sess-note-0001 auto false '[{"id":"s","type":"shell"},{"id":"m","type":"monitor"}]')"; check "only a command and a monitor in the background: asked" "$o" "ci sono commit nuovi dal "
+clocks $((5 * HOUR)) $((5 * HOUR))
 o="$(ALDC_ISSUE_NOTE_DISABLE=1 stop)"; empty "kill switch" "$o"
 o="$(CLAUDE_CODE_REMOTE=true stop)"; empty "cloud session: silent" "$o"
 o="$(cd "$T" && printf '{"session_id":"sess-note-0001","cwd":"%s"}' "$(winpath "$T/live")" | bash "$HERE/note_hook.sh" remind)"; empty "not a repository: silent" "$o"
@@ -250,5 +254,19 @@ o="$(printf '**Cosa:** prova' | note save --customer C1 --project P1)"
 printf '{"tried": 0}' > "$T/notes/sending.json"
 o="$(ALDC_ISSUE_QUESTIONS=off stop sess-none-0001)"; empty "switched off: a session without an Issue sends nothing" "$o"
 o="$(stop sess-none-0001)"; check "an answer still to send is offered again" "$o" "ancora da inviare da questo PC: 1"
+
+echo "=== telemetry: every step leaves an event"
+LOG="$T/data/metrics/aldc-metrics.jsonl"
+for rule in ask:note-due ask:hours-read ask:estimate-reached ask:work-reason ask:notes-waiting \
+            allow:note-saved allow:reason-saved allow:hours-saved allow:sent deny:refused; do
+  found=0
+  for _ in $(seq 20); do
+    grep '"hook": "issue-note"' "$LOG" 2>/dev/null | grep "\"decision\": \"${rule%%:*}\"" | grep -q "\"rule\": \"${rule#*:}\"" && { found=1; break; }
+    sleep 0.5
+  done
+  [ $found = 1 ] && ok "$rule" || bad "no event for $rule"
+done
+grep '"rule": "note-due"' "$LOG" | grep -q '"issueNo": "4821"' && ok "the event names the Issue" || bad "no Issue on the event"
+grep -qE 'giusta|Fatto|"C1"|"P1"' "$LOG" && bad "text or customer in telemetry" || ok "no text, customer or project of the note"
 
 exit $FAIL

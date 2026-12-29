@@ -22,7 +22,14 @@ The scripts run, with the hook's JSON on stdin:
                        security boundary
 
 A note is due when the session is linked to an Issue and this developer has committed something
-since the last note. Claude is asked for it at most every 4 hours.
+since the last note. Claude is asked for it at most every 4 hours. Nothing is asked while an
+agent works in the background; a command or a monitor in the background does not count, because
+one that checks something every 10 minutes would keep the session silent for the whole day.
+
+Every step is an AldcHook event with hook=issue-note: decision=ask when Claude is asked
+(note-due, notes-waiting, hours-read, estimate-reached, work-reason), allow when it is done
+(note-saved, reason-saved, hours-saved, sent), deny when Business Central refuses (refused).
+Never a text, a customer or a project of the note.
 
 A note is a file on this PC until Business Central confirms it. No connection, no credits, the
 action not published yet: it waits, and is offered again once a day. Its requestId never changes,
@@ -73,6 +80,7 @@ MAX_AT_ONCE = 5
 NOTE_EVERY_S = 4 * 3600
 RETRY_EVERY_S = 20 * 3600
 KEEP_S = 30 * 86400
+COMMAND_TASKS = {"shell", "monitor"}
 SHOWN = 200
 ENOUGH_AT = 0.5
 ENOUGH_AT_LONG = 0.8
@@ -116,6 +124,13 @@ WHY = (
     "perché, dicendo subito che la risposta va al project manager. Come si fa: "
     "bc-dev:skill-bc-issue §6."
 )
+
+
+def tell(decision: str, rule: str) -> None:
+    """Record one step of the notes in telemetry; see the top of this file."""
+    import hook_event
+
+    hook_event.emit_hook("issue-note", decision, rule)
 
 
 def folder() -> str:
@@ -192,6 +207,7 @@ def save(issue: int, customer: str, project: str, text: str) -> int:
         now = time.time()
         write(f"issue-{issue}", {**read(f"issue-{issue}"), "since": now, "asked": now})
     print_waiting()
+    tell("allow", "note-saved" if issue > 0 else "reason-saved")
     return 0
 
 
@@ -200,6 +216,7 @@ def hours(issue: int, estimated: float, booked: float) -> None:
     state = {"since": time.time(), "asked": 0, **read(f"issue-{issue}")}
     write(f"issue-{issue}", {**state, "estimated": estimated,
                              "spent": max(booked, state.get("spent", 0))})
+    tell("allow", "hours-saved")
 
 
 def refused(request_id: str) -> int:
@@ -208,6 +225,7 @@ def refused(request_id: str) -> int:
         print(f"Nessuna nota in attesa con requestId {request_id}.")
         return 1
     os.replace(file_path(f"note-{request_id}"), file_path(f"refused-{request_id}"))
+    tell("deny", "refused")
     return 0
 
 
@@ -226,6 +244,7 @@ def note_due(event: dict, issue: str, state: dict, now: float) -> str:
     if now - state["asked"] < NOTE_EVERY_S or not has_new_commits(event.get("cwd") or ".", state["since"]):
         return ""
     state["asked"] = now
+    tell("ask", "note-due")
     since = time.strftime("%d/%m/%Y %H:%M", time.localtime(state["since"]))
     return NOTE_DUE.format(issue=issue, since=since)
 
@@ -246,6 +265,7 @@ def hours_to_read(issue: str, state: dict, now: float) -> str:
             or now - state.get("hours_asked", 0) < RETRY_EVERY_S:
         return ""
     state["hours_asked"] = now
+    tell("ask", "hours-read")
     return READ_HOURS.format(issue=issue)
 
 
@@ -259,6 +279,7 @@ def estimate_reached(event: dict, issue: str, state: dict, now: float) -> str:
     if state["spent"] < estimated * (ENOUGH_AT_LONG if estimated > LONG_H else ENOUGH_AT):
         return ""
     state["enough_asked"] = now
+    tell("ask", "estimate-reached")
     spent, estimated = (f"{h:.1f}".replace(".", ",").replace(",0", "") for h in (state["spent"], estimated))
     return ENOUGH.format(issue=issue, spent=spent, estimated=estimated)
 
@@ -318,14 +339,23 @@ def about_app(event: dict, now: float) -> str:
         return ""
     customer = customer_of(repo)
     write(app, {"next": now + (WHY_EVERY_S if customer else RETRY_EVERY_S)})
-    return WHY.format(app=usage.project_name(repo)) if customer not in ("", OWN_PRODUCTS) else ""
+    if customer in ("", OWN_PRODUCTS):
+        return ""
+    tell("ask", "work-reason")
+    return WHY.format(app=usage.project_name(repo))
+
+
+def agent_running(event: dict) -> bool:
+    """Whether the session waits for background work other than a command or a monitor."""
+    return any(not isinstance(task, dict) or task.get("type") not in COMMAND_TASKS
+               for task in event.get("background_tasks") or [])
 
 
 def remind(event: dict, questions: bool) -> str:
     """What to ask Claude before it stops, empty when there is nothing to ask."""
     import ident
 
-    if event.get("stop_hook_active") or event.get("background_tasks") \
+    if event.get("stop_hook_active") or agent_running(event) \
             or event.get("permission_mode") == "plan":
         return ""
     forget_old_files()
@@ -342,6 +372,7 @@ def remind(event: dict, questions: bool) -> str:
     count = len(waiting())
     if count and now - read("sending").get("tried", 0) >= RETRY_EVERY_S:
         write("sending", {"tried": now})
+        tell("ask", "notes-waiting")
         return NOTES_WAITING.format(count=count)
     return ""
 
@@ -417,6 +448,7 @@ def confirm(event: dict) -> None:
     note = saved_request(event)
     if note and RE_CONFIRMED.search(json.dumps(event.get("tool_response"))):
         os.remove(file_path(f"note-{note['requestId']}"))
+        tell("allow", "sent")
 
 
 def main() -> int:
@@ -452,6 +484,7 @@ def main() -> int:
         print_waiting()
         return 0
     event = parse(sys.stdin.read())
+    os.environ["HOOK_SESSION"] = str(event.get("session_id") or "")
     if args.command == "check":
         note = saved_request(event)
         text = to_approve(event, note) if note else ""
