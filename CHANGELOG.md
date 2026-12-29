@@ -1,4 +1,10 @@
 # ALDC Core Changelog
+## [11.6.2] - 2026-12-29
+
+### Fixed
+
+- **Self-tests no longer send telemetry**: `tools/git/test_git.sh` and the `conductor-guard` and `main-thread-guard` self-tests turn Application Insights off. They had sent 1,729 `AldcHook` events that looked like real guard decisions; those rows were deleted.
+
 ## [11.6.1] - 2026-12-28
 
 ### Changed
