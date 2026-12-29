@@ -1,4 +1,14 @@
 # ALDC Core Changelog
+## [11.6.3] - 2026-12-29
+
+### Fixed
+
+- **Work notes on the Issue are asked for again**: the Stop hook kept silent whenever anything ran in the background, so a command that checks something every 10 minutes silenced it for the whole session. Now only a working agent keeps it silent, not a background command or monitor.
+
+### Added
+
+- **Telemetry of the work notes**: every step is an `AldcHook` event with `hook=issue-note` (asked, saved, sent, refused, and the same for the two questions to the developer). No text, customer or project of the note is sent.
+
 ## [11.6.2] - 2026-12-29
 
 ### Fixed
