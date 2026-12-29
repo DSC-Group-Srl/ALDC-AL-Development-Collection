@@ -22,7 +22,7 @@ INPUT="$(cat 2>/dev/null || true)"
 session=$(printf '%s' "$INPUT" | grep -o '"session_id"[[:space:]]*:[[:space:]]*"[A-Za-z0-9_-]*"' | head -1 | sed -E 's/.*"([A-Za-z0-9_-]+)"$/\1/')
 [ -z "$session" ] && exit 0
 
-live_dir="${ALDC_LIVE_DIR:-${HOME:-${USERPROFILE:-.}}/.claude/aldc-plugin-data/live}"
+live_dir="${ALDC_LIVE_DIR:-${USERPROFILE:-${HOME:-.}}/.claude/aldc-plugin-data/live}"
 stamp="$live_dir/.alive-$session"
 interval="${ALDC_ALIVE_INTERVAL_S:-120}"
 now=$(date +%s 2>/dev/null || echo 0)

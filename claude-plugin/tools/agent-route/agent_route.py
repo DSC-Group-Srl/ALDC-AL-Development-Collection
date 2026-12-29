@@ -71,6 +71,10 @@ RE_NOT_CODE = re.compile(
     r"e-?mail|documentazione|guida|foglio|diagramma)\b|\.(?:md|json|ya?ml|csv|xlsx|txt|ps1|py)\b",
     re.I,
 )
+RE_FORBIDS = re.compile(
+    r"\b(?:do not|don['’]t|never|must not|mustn['’]t|should not|shouldn['’]t|cannot|can['’]t|not to|"
+    r"no need to|avoid|without|non(?!-)|senza|mai|evita(?:re)?)\b", re.I)
+RE_BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s")
 RE_READ_ONLY = re.compile(
     r"^[\s>*_`#\-]*(?:read[- ]only|sola lettura|research only|analysis only)\b|"
     r"\b(?:this is|this task is|you are|strictly)\s+(?:a\s+)?(?:strictly\s+)?read[- ]only\b|"
@@ -104,9 +108,22 @@ def changes_code(clause: str) -> bool:
     return bool(RE_AL.search(target))
 
 
+def without_prohibitions(prompt: str) -> list[str]:
+    """The sentences of the prompt, each cut where it starts to forbid something: the verbs of
+    "do not add, remove or change X" are no orders, and neither are the bullets under "Do not:"."""
+    kept, forbidding = [], False
+    for sentence in filter(str.strip, RE_SENTENCE.split(prompt)):
+        if forbidding and RE_BULLET.match(sentence):
+            continue
+        ban = RE_FORBIDS.search(sentence)
+        forbidding = bool(ban) and sentence.rstrip(" *_").endswith(":")
+        kept.append(sentence[:ban.start()] if ban else sentence)
+    return [s for s in kept if s.strip()]
+
+
 def orders_code_work(clause: str) -> bool:
     order = RE_ORDER.match(clause)
-    return bool(order and order["code"] and not RE_NOT_CODE.search(order["target"]))
+    return bool(order and not clause.lstrip().startswith("#") and order["code"] and not RE_NOT_CODE.search(order["target"]))
 
 
 def asks_al_change(prompt: str) -> bool:
@@ -115,7 +132,7 @@ def asks_al_change(prompt: str) -> bool:
     further down."""
     if RE_READ_ONLY.search(prompt):
         return False
-    sentences = [s for s in RE_SENTENCE.split(prompt) if s.strip()]
+    sentences = without_prohibitions(prompt)
     if any(changes_code(c) for s in sentences for c in RE_CLAUSE.split(s)):
         return True
     opening = [c for s in sentences[:OPENING_SENTENCES] for c in RE_CLAUSE.split(s)]
@@ -123,13 +140,14 @@ def asks_al_change(prompt: str) -> bool:
 
 
 def route(event: dict) -> dict | None:
+    """The launch rewritten, or None. Only the prompt counts: the description is a short title, and
+    "Fix verification" orders nothing."""
     params = event.get("tool_input")
     if not isinstance(params, dict):
         return None
     if str(params.get("subagent_type") or "").strip().lower() not in GENERIC:
         return None
-    text = f"{params.get('description') or ''}\n{params.get('prompt') or ''}"
-    if not asks_al_change(text):
+    if not asks_al_change(str(params.get("prompt") or "")):
         return None
     return {"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
@@ -157,7 +175,17 @@ def self_test() -> int:
     yes += [
         "Fix GitHub issue #67 in Expense Notes.\nThe error is in Src/Foo.al",
     ]
+    yes += [
+        "Fix Foo.al, do not touch the other files",
+        "Fix the total in Foo.al without changing the API",
+        "Do not:\n- rename files\n\nFix the total in Foo.al",
+    ]
     no = [
+        "Review Foo.al and report. Do not edit, create or delete Foo.al",
+        "Explain how Foo.al computes totals. Do not add, remove or change anything in Foo.al.",
+        "Non rinominare, spostare o modificare Foo.al",
+        "Review the totals. Do not:\n- edit Foo.al\n- delete Foo.al",
+        "# Fix verification\nCheck that the rounding in Foo.al is right and report.",
         "Fix the CI workflow.\nIt fails while compiling Src/Foo.al",
         "Find where codeunit 80 creates the lines",
         "Explain how to fix Foo.al",
@@ -191,6 +219,8 @@ def self_test() -> int:
         ("prompt and options kept", {k: v for k, v in out.get("updatedInput", {}).items()
                                      if k != "subagent_type"} == full),
         ("it corrects, it does not decide", "permissionDecision" not in out),
+        ("a title is not an order", route({"tool_input": {
+            "description": "Fix verification", "prompt": "Check the rounding in Foo.al and report."}}) is None),
         ("a named agent is never touched",
          all(route({"tool_input": {**full, "subagent_type": a}}) is None
              for a in ("Explore", "fork", "bc-dev:al-triage", "bc-dev:al-developer"))),

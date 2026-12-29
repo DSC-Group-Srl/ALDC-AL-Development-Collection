@@ -562,7 +562,7 @@ def plan_model(req: str, cwd: str) -> dict[str, float]:
     return {}
 
 
-RE_SPEC_ISSUE = re.compile(r"^\*\*BC Issue:\*\*[ \t]*([1-9][0-9]{0,9}|none)\b", re.M | re.I)
+RE_SPEC_ISSUE = re.compile(r"^\*\*BC Issue:\*\*[ \t]*([1-9][0-9]{0,9}|none)\b(?![-/.][0-9])", re.M | re.I)
 RE_SPEC_BRANCH = re.compile(r"^\*\*Branch:\*\*[ \t]*`?([A-Za-z0-9._/-]{1,120})`?", re.M)
 RE_SPEC_EST = re.compile(r"^\*\*Agent estimate:\*\*[ \t]*P50[ \t]+(\d{1,5})[ \t]*min\b[^\n]{0,20}?P80[ \t]+(\d{1,5})[ \t]*min"
                          r"(?:[ \t]*\(([a-z-]{1,20})\))?", re.M | re.I)
@@ -592,7 +592,8 @@ def _read_spec(path: str) -> dict[str, str]:
 
 def spec_facts(cwd: str, req: str = "", branch: str = "") -> dict[str, str] | None:
     """Header facts of the requirement's spec: by `req` (the conductor's events) or by the
-    checked-out branch (SessionStart). None when there is no such spec."""
+    checked-out branch (SessionStart). None when there is no such spec, or when several specs of
+    the branch name different Issues (all the work on main): then nobody can tell which one."""
     import glob
 
     top = (_git(["rev-parse", "--show-toplevel"], cwd) or "").strip() or cwd
@@ -607,13 +608,16 @@ def spec_facts(cwd: str, req: str = "", branch: str = "") -> dict[str, str] | No
         return None
     if not branch:
         return None
+    found: dict[str, dict[str, str]] = {}
     for root in roots:
         for pat in ("requirements/in-progress/*/*.spec.md", "*/requirements/in-progress/*/*.spec.md"):
             for path in sorted(glob.glob(os.path.join(root, pat))):
                 facts = _read_spec(path)
                 if facts.get("branch") == branch:
-                    return facts
-    return None
+                    found.setdefault(os.path.normcase(os.path.realpath(path)), facts)
+    if len({f.get("issue", "") for f in found.values()}) != 1:
+        return None
+    return next(iter(found.values()))
 
 
 def link_from_branch(cwd: str, session: str) -> tuple[str, bool]:

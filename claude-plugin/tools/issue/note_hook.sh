@@ -25,7 +25,7 @@ case "$mode" in
   remind)
     sid_re='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
     [[ $INPUT =~ $sid_re ]] || exit 0
-    issue="$(head -c 32 "${ALDC_LIVE_DIR:-$HOME/.claude/aldc-plugin-data/live}/${BASH_REMATCH[1]}.issue" 2>/dev/null)"
+    issue="$(head -c 32 "${ALDC_LIVE_DIR:-${USERPROFILE:-$HOME}/.claude/aldc-plugin-data/live}/${BASH_REMATCH[1]}.issue" 2>/dev/null)"
     questions="$(printf '%s' "${ALDC_ISSUE_QUESTIONS:-$(cat "$here/questions.txt" 2>/dev/null)}" | tr -cd 'A-Za-z')"
     if [ "${questions,,}" = on ]; then
       args+=(--questions)

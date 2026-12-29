@@ -196,6 +196,7 @@ RGSID=rg-session-0
 task() { printf '{"session_id":"%s","tool_name":"%s","tool_input":{"subagent_type":"%s","description":"x","prompt":"%s"}}' "$RGSID" "$1" "$2" "$3"; }
 rg() { local back="$PWD"; cd "$RG" && ALDC_SPEC_GUARD_DISABLE=1 pre "$@"; cd "$back"; }
 rm -f "$RGSPEC"
+[ -z "$PY" ] || { "$PY" "$TOOLS/issue/issue_facts.py" --self-test | grep -q FAIL && bad "issue_facts self-test" || ok "issue_facts self-test"; }
 rg "conductor without an Issue anywhere: denied, told to ask" DENY "$(task Task bc-dev:al-conductor 'Run the plan for 0042-ddt')" "AskUserQuestion"
 rg "bare al-conductor via the Agent tool: denied too" DENY "$(task Agent al-conductor 'Run the plan')" "Issue di Business Central"
 RGSID=rg-session-1
@@ -214,8 +215,10 @@ RGSID=rg-session-3
 rg "free text after BC Issue is not an answer" DENY "$(task Task bc-dev:al-conductor 'BC Issue: ask the customer')" "AskUserQuestion"
 rgspec '**BC Issue:** 4821 (IL-2026-118)'
 rg "spec of the branch names the Issue: allowed" SILENT "$(task Task bc-dev:al-conductor 'Run the plan for 0042-ddt')"
+RGSID=rg-session-3b
 rgspec '**BC Issue:** none'
 rg "spec says none: allowed" SILENT "$(task Task bc-dev:al-conductor 'Run the plan')"
+RGSID=rg-session-3c
 rgspec '**Complexity:** MEDIUM'
 rg "spec without the line: denied" DENY "$(task Task bc-dev:al-conductor 'Run the plan')" "AskUserQuestion"
 printf '# other\n\n**Branch:** `feature/other`\n**BC Issue:** 77\n' > "$RGSPEC"
@@ -232,6 +235,31 @@ if [ -n "$PY" ]; then
   rg "none in the brief does not undo a link" SILENT "$(task Task bc-dev:al-developer 'More. BC Issue: none')"
   [ "$(cat "$ALDC_LIVE_DIR/rg-session-4.issue")" = 77 ] && ok "the link survives a brief that says none" || bad "link lost"
 fi
+if [ -n "$PY" ]; then
+  RGSID=rg-session-6
+  says() { local out; out="$(cd "$RG" && printf '%s' "$2" | ALDC_SPEC_GUARD_DISABLE=1 bash "$PRE")"
+    case "$out" in *'"deny"'*) bad "$1: denied" ;; *"$3"*) ok "$1" ;; *) bad "$1 (got: ${out:0:160})" ;; esac; }
+  rg "a passing mention of an Issue is not an answer" DENY "$(task Task bc-dev:al-developer 'Do not touch BC Issue 4711, it is another task')" "AskUserQuestion"
+  rg "a dashed reference is not a number" DENY "$(task Task bc-dev:al-developer 'BC Issue: 2026-118')" "AskUserQuestion"
+  "$PY" "$TOOLS/metrics/emit.py" AldcIssue issueNo=none source=user --session rg-session-6 >/dev/null 2>&1
+  rgspec '**BC Issue:** 55'
+  says "none gives way to the Issue of the branch's spec" "$(task Task bc-dev:al-developer 'Do the spec')" "da 'nessuna Issue' alla Issue 55"
+  mkdir -p "$RG/app/requirements/in-progress/0043-x"
+  printf '# x\n\n**Branch:** `feature/0042-ddt`\n**BC Issue:** 66\n' > "$RG/app/requirements/in-progress/0043-x/0043-x.spec.md"
+  says "the spec the brief names wins over the session's Issue" "$(task Task bc-dev:al-developer 'Implement app/requirements/in-progress/0043-x/0043-x.spec.md')" "dalla Issue 55 alla Issue 66"
+  RGSID=rg-session-7
+  rg "two specs of the branch with different Issues: asked" DENY "$(task Task bc-dev:al-developer 'Fix the typo')" "AskUserQuestion"
+  as_agent="$(task Task bc-dev:al-developer 'Fix the typo')"
+  rg "a session started as an agent is asked" DENY "${as_agent/\"tool_name\"/\"agent_type\":\"bc-dev:al-architect\",\"tool_name\"}" "AskUserQuestion"
+  rm -r "$RG/app/requirements/in-progress/0043-x"
+  mkdir -p "$T/otherhome/.claude/aldc-plugin-data/live"
+  ( unset ALDC_LIVE_DIR; cd "$RG"; export USERPROFILE="$(cygpath -w "$T/otherhome" 2>/dev/null || echo "$T/otherhome")"
+    [ -n "${WINDIR:-}" ] || export HOME="$T/otherhome"
+    printf 88 > "$T/otherhome/.claude/aldc-plugin-data/live/rg-session-7.issue"; rm -f "$RGSPEC"
+    task Task bc-dev:al-developer 'Fix it' | ALDC_SPEC_GUARD_DISABLE=1 bash "$PRE" ) > "$T/oh.out"
+  [ -s "$T/oh.out" ] && bad "answer not found with another HOME: $(head -c 160 "$T/oh.out")" || ok "the answer is found when HOME is not the user profile"
+fi
+printf '# other\n\n**Branch:** `feature/other`\n**BC Issue:** 77\n' > "$RGSPEC"
 RGSID=rg-session-5
 from_sub="$(task Task bc-dev:al-developer 'Fix the typo')"
 rg "al-developer launched by a subagent: not asked" SILENT "${from_sub/\"tool_name\"/\"agent_type\":\"bc-dev:al-triage\",\"agent_id\":\"s1\",\"tool_name\"}"
