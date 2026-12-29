@@ -348,7 +348,7 @@ goes out, showing the Issue and the first words. Don't ask yourself as well.
 | What happened | What you do | What you say |
 |---|---|---|
 | It was sent | — | `Nota scritta sulla Issue <issueListRef>.` |
-| Not connected, no such action, no answer, credits used up | stop at the first one, don't try again | `La nota è salvata su questo PC e parte la prossima volta.` When it is not connected, add how: `/mcp` → `businesscentral` → authenticate |
+| Not connected, no such action, no answer, credits used up, a permission missing in Business Central (`the current permissions prevented the action`) | stop at the first one, don't try again | `La nota è salvata su questo PC e parte la prossima volta.` When it is not connected, add how: `/mcp` → `businesscentral` → authenticate. When a permission is missing, add the exact message, for whoever manages the permissions |
 | The developer did not approve it | `note.py refused <requestId>`: the text stays on this PC and is not sent again | — |
 | Refused: the text seems to contain a password or a key | `note.py refused <requestId>`, take it out, save it again | — |
 | Refused for any other reason (the Issue does not exist, the user has no employee code, …) | `note.py refused <requestId>`: the text stays on this PC and is not sent again | what Business Central answered |

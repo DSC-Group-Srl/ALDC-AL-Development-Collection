@@ -31,9 +31,9 @@ Every step is an AldcHook event with hook=issue-note: decision=ask when Claude i
 (note-saved, reason-saved, hours-saved, sent), deny when Business Central refuses (refused).
 Never a text, a customer or a project of the note.
 
-A note is a file on this PC until Business Central confirms it. No connection, no credits, the
-action not published yet: it waits, and is offered again once a day. Its requestId never changes,
-so sending it twice writes one note.
+A note is a file on this PC until Business Central confirms it. No connection, no credits, a
+permission missing in Business Central, the action not published yet: it waits, and is offered
+again once a day. Its requestId never changes, so sending it twice writes one note.
 
 Two questions for the developer (skill-bc-issue §6), asked only when questions.txt says on:
 

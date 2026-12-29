@@ -1,4 +1,10 @@
 # ALDC Core Changelog
+## [11.7.2] - 2026-12-29
+
+### Fixed
+
+- A work note Business Central refuses because a permission is missing stays on the PC and is offered again, instead of being set aside for good.
+
 ## [11.7.1] - 2026-12-29
 
 ### Fixed
