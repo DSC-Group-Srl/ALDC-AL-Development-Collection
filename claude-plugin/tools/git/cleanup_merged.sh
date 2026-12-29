@@ -6,11 +6,16 @@
 #
 # 1. fetch --prune origin, git worktree prune
 # 2. pick the local branches whose work is already merged:
-#      - an ancestor of origin/<trunk> (merge commit / fast-forward), or
+#      - an ancestor of origin/<trunk> (merge commit / fast-forward) that had commits of its own, or
 #      - a merged PR (gh) whose head commit IS the local tip (squash and rebase merges)
 #    A branch with local commits beyond its merged PR, with no PR, or checked out in another
 #    worktree is kept and listed with the reason. main, master and test are never touched.
-# 3. if the current branch is one of them: switch to the trunk (needs a clean working tree).
+#    A brand new branch is an ancestor of the trunk too, but nothing of it was merged: it is
+#    deleted only when the branch reflog records a commit made on it that is still in its history
+#    (or a rebase that put commits on top of the new base), or a merged PR has its tip as head.
+#    No reflog (expired, another clone, reflogs off) counts as "never had commits": kept.
+# 3. if the current branch is one of them: switch to the trunk (needs no uncommitted change to
+#    tracked files; untracked files come along and are listed).
 # 4. on the trunk: pull --ff-only.
 # 5. delete the picked branches.
 #
@@ -49,6 +54,27 @@ cur="$(git branch --show-current 2>/dev/null || true)"
 # Branches checked out in OTHER worktrees (the current one is handled by switching away).
 in_wt="$(git worktree list --porcelain 2>/dev/null | sed -n 's#^branch refs/heads/##p')"
 
+had_own_commits() {
+  local sha subject onto
+  while IFS=$'\t' read -r sha subject; do
+    case "$subject" in
+      *"(finish):"*" onto "*)
+        onto="${subject##* onto }"
+        [ "$sha" != "$onto" ] || continue ;;
+      "cherry-pick: fast-forward"*) continue ;;
+      commit:*|"commit ("*|cherry-pick:*|revert:*|am:*|*": Merge made by "*) : ;;
+      *) continue ;;
+    esac
+    git merge-base --is-ancestor "$sha" "refs/heads/$1" 2>/dev/null && return 0
+  done < <(git reflog show --format='%H%x09%gs' "refs/heads/$1" -- 2>/dev/null)
+  return 1
+}
+
+merged_pr_head() {
+  [ "$have_gh" -eq 1 ] || return 0
+  gh pr list --repo "$slug" --head "$1" --state merged --json headRefOid --jq '.[0].headRefOid // empty' 2>/dev/null || true
+}
+
 delete=()
 kept=()
 while IFS= read -r b; do
@@ -58,15 +84,20 @@ while IFS= read -r b; do
     kept+=("$b (checked out in another worktree)"); continue
   fi
   tip="$(git rev-parse "refs/heads/$b")"
-  if git merge-base --is-ancestor "$tip" "$base" 2>/dev/null; then
+  in_trunk=0
+  git merge-base --is-ancestor "$tip" "$base" 2>/dev/null && in_trunk=1
+  if [ "$in_trunk" -eq 1 ] && had_own_commits "$b"; then
     delete+=("$b"); continue
   fi
-  if [ "$have_gh" -eq 1 ]; then
-    head="$(gh pr list --repo "$slug" --head "$b" --state merged --json headRefOid --jq '.[0].headRefOid // empty' 2>/dev/null || true)"
-    if [ -n "$head" ]; then
-      if [ "$head" = "$tip" ]; then delete+=("$b"); else kept+=("$b (PR merged, but local commits after it)"); fi
-      continue
-    fi
+  head="$(merged_pr_head "$b")"
+  if [ -n "$head" ] && [ "$head" = "$tip" ]; then
+    delete+=("$b"); continue
+  fi
+  if [ "$in_trunk" -eq 1 ]; then
+    kept+=("$b (no commits of its own on record, nothing to clean up)"); continue
+  fi
+  if [ -n "$head" ]; then
+    kept+=("$b (PR merged, but local commits after it)"); continue
   fi
   kept+=("$b (not merged)")
 done < <(git for-each-ref --format='%(refname:short)' refs/heads)
@@ -79,8 +110,12 @@ if [ "$cur_goes" -eq 1 ]; then
     echo "stop: $cur is merged but has uncommitted changes -- commit, stash or discard them first (user's call)."
     exit 1
   fi
+  untracked="$(git status --porcelain --untracked-files=normal | sed -n 's/^?? //p')"
   run git switch "$trunk" >/dev/null 2>&1 || { echo "stop: could not switch to $trunk"; exit 1; }
-  echo "switched: $cur -> $trunk"
+  if [ "$DRY" -eq 1 ]; then echo "would switch: $cur -> $trunk"; else echo "switched: $cur -> $trunk"; fi
+  if [ -n "$untracked" ]; then
+    echo "note: $(printf '%s\n' "$untracked" | wc -l | tr -d ' ') untracked file(s) from $cur are still in the folder, now on $trunk: $(printf '%s\n' "$untracked" | head -10 | tr '\n' ' ')"
+  fi
   cur="$trunk"
 fi
 

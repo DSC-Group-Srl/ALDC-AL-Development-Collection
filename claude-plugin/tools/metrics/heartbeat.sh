@@ -14,9 +14,19 @@
 # string is configured (env var or the shipped tools/metrics/appinsights.connection default)
 # or python is unavailable — same silent-degrade discipline as the BCQuality hook.
 #
+# The send runs detached, so the session start never waits for the network. The two stamps are
+# written only after a send that was accepted: a failed one, or a machine without python, leaves
+# the upgrade still to be reported. .heartbeat-attempt (version and time of the last try) holds
+# the next try of the same version back for $ALDC_METRICS_HEARTBEAT_RETRY_MINUTES (default 60);
+# a successful send removes it. With $ALDC_METRICS_APPINSIGHTS_DISABLE on, nothing is started and
+# nothing is stamped: the version is reported at the first session after it is switched back on.
+#
 # Run on SessionStart by tools/hooks/sessionstart.sh, alongside the BCQuality and rules hooks.
 
 set -uo pipefail
+case "${ALDC_METRICS_APPINSIGHTS_DISABLE:-}" in
+  1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) exit 0 ;;
+esac
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../python/find-python.sh" 2>/dev/null || aldc_python() { echo python3 python py; }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || echo .)"
@@ -25,6 +35,8 @@ manifest="$plugin_root/.claude-plugin/plugin.json"
 data_dir="${CLAUDE_PLUGIN_DATA:-${HOME:-${USERPROFILE:-.}}/.claude/aldc-plugin-data}/metrics"
 time_stamp="$data_dir/.heartbeat-last"
 version_stamp="$data_dir/.heartbeat-version"
+attempt_stamp="$data_dir/.heartbeat-attempt"
+retry_min="${ALDC_METRICS_HEARTBEAT_RETRY_MINUTES:-60}"
 interval_h="${ALDC_METRICS_HEARTBEAT_INTERVAL_HOURS:-24}"
 
 [ -f "$manifest" ] || exit 0
@@ -47,16 +59,21 @@ if [ "$current_version" = "$previous_version" ] && [ "$age_h" -lt "$interval_h" 
   exit 0
 fi
 
-for c in $(aldc_python); do
-  if command -v "$c" >/dev/null 2>&1; then
-    "$c" "$script_dir/heartbeat.py" \
-      --version "$current_version" \
-      --previous-version "$previous_version" \
-      >/dev/null 2>>"$data_dir/capture.log"
-    break
-  fi
-done
+tried_version=""; tried_at=0
+[ -r "$attempt_stamp" ] && read -r tried_version tried_at < "$attempt_stamp" 2>/dev/null
+case "$tried_at" in ''|*[!0-9]*) tried_at=0 ;; esac
+if [ "$tried_version" = "$current_version" ] && [ $(( (now - tried_at) / 60 )) -lt "$retry_min" ]; then
+  exit 0
+fi
 
-printf '%s' "$current_version" > "$version_stamp" 2>/dev/null || true
-date +%s > "$time_stamp" 2>/dev/null || true
+PY=""
+for c in $(aldc_python); do command -v "$c" >/dev/null 2>&1 && { PY="$c"; break; }; done
+[ -z "$PY" ] && exit 0
+
+printf '%s %s\n' "$current_version" "$now" > "$attempt_stamp" 2>/dev/null || exit 0
+( nohup bash -c '"$0" "$1/heartbeat.py" --version "$2" --previous-version "$3" >/dev/null 2>>"$4/capture.log" || exit 0
+    printf "%s" "$2" > "$4/.heartbeat-version"
+    date +%s > "$4/.heartbeat-last"
+    rm -f "$4/.heartbeat-attempt"' \
+    "$PY" "$script_dir" "$current_version" "$previous_version" "$data_dir" >/dev/null 2>&1 & ) >/dev/null 2>&1
 exit 0

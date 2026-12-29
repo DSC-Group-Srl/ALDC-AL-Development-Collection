@@ -267,6 +267,10 @@ def print_efficiency(e: dict) -> None:
 
 
 def main() -> int:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, ValueError):
+        pass
     ap = argparse.ArgumentParser(description="Aggregate ALDC quality metrics.")
     ap.add_argument("--data-dir", default=os.environ.get("CLAUDE_PLUGIN_DATA", ""))
     ap.add_argument("--project-dir", default=os.getcwd())

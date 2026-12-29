@@ -77,7 +77,7 @@ check "policy: ask before branching" "$o" 'Never create a git branch without ask
 git switch -q -c feature/x
 o="$(GH_STUB_PROP=true GH_STUB_MERGED_NUM=42 bash "$HERE/branch_policy.sh")"
 check "policy: merged PR reported" "$o" 'PR #42 is merged'
-if printf '%s' "$o" | python -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null; then ok "policy: valid JSON"; else bad "policy: invalid JSON"; fi
+if printf '%s' "$o" | "$(command -v python || command -v python3)" -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null; then ok "policy: valid JSON"; else bad "policy: invalid JSON"; fi
 o="$(cd "$T" && bash "$HERE/branch_policy.sh")"; empty "policy: silent outside git" "$o"
 
 # --- cleanup_merged ----------------------------------------------------------------------
@@ -101,6 +101,34 @@ git switch -q wip; echo x >> w; git commit -qam x
 o="$(GH_STUB_MERGED_HEAD="$sq" bash "$HERE/cleanup_merged.sh" 2>&1)"
 check "cleanup: local commits after merged PR kept" "$o" 'kept: wip \(PR merged, but local commits after it\)'
 
+mk n; cd "$T/n"
+git switch -q -c mergecommit; echo 1 > mc; git add mc; git commit -qm mc
+git switch -q main; git switch -q -c rebased; echo 2 > rb; git add rb; git commit -qm rb
+git switch -q main; git switch -q -c behind
+git switch -q main; git switch -q -c dropped; echo 3 > dr; git add dr; git commit -qm dr; git reset -q --hard main
+git switch -q main; git merge -q --no-ff --no-edit mergecommit
+git switch -q rebased; git rebase -q main; git switch -q main; git merge -q --no-ff --no-edit rebased
+git switch -q behind; git merge -q --ff-only main
+git switch -q main; git push -q origin main
+git switch -q -c noreflog; echo 4 > nr; git add nr; git commit -qm nr
+git switch -q main; git merge -q --ff-only noreflog; git push -q origin main; rm -f .git/logs/refs/heads/noreflog
+git switch -q -c fresh; echo draft > notes.txt
+o="$(bash "$HERE/cleanup_merged.sh" 2>&1)"
+check "cleanup: new branch without commits kept" "$o" 'kept: fresh \(no commits of its own'
+[ "$(git branch --show-current)" = fresh ] && [ -f notes.txt ] && ok "cleanup: stays on the new branch" || bad "cleanup: left the new branch"
+check "cleanup: empty branch moved forward with main kept" "$o" 'kept: behind \(no commits of its own'
+check "cleanup: branch whose commits were reset away kept" "$o" 'kept: dropped \(no commits of its own'
+check "cleanup: missing reflog kept" "$o" 'kept: noreflog \(no commits of its own'
+check "cleanup: merge-commit merged deleted" "$o" 'deleted: mergecommit'
+check "cleanup: rebased then merged deleted" "$o" 'deleted: rebased'
+o="$(GH_STUB_MERGED_HEAD="$(git rev-parse noreflog)" bash "$HERE/cleanup_merged.sh" --dry-run 2>&1)"
+check "cleanup: missing reflog but merged PR deleted" "$o" 'would delete: noreflog'
+git switch -q -c done1; echo 5 > d1; git add d1; git commit -qm d1; git push -q origin done1:main
+o="$(bash "$HERE/cleanup_merged.sh" 2>&1)"
+check "cleanup: fast-forward merged current branch deleted" "$o" 'deleted: done1'
+check "cleanup: untracked files carried over are named" "$o" 'untracked file\(s\) from done1.*notes.txt'
+[ "$(cat notes.txt)" = draft ] && ok "cleanup: untracked file still there" || bad "cleanup: untracked file lost"
+
 # --- sync_main_test ----------------------------------------------------------------------
 mk s; cd "$T/s"
 git remote set-url origin "https://github.com/DSC-Group-Srl/s.git"
@@ -123,6 +151,26 @@ o="$(bash "$HERE/sync_main_test.sh" --fix 2>&1)"; rc=$?
 check "sync --fix: conflict reported, nothing changed" "$o" 'conflicts in: c'
 [ $rc -eq 6 ] && ok "sync --fix: rc 6" || bad "sync --fix: rc $rc (want 6)"
 [ -z "$(git status --porcelain --untracked-files=no)" ] && ok "sync --fix: tree clean after abort" || bad "sync --fix: tree dirty"
+
+mk y; cd "$T/y"
+git switch -q --detach main; echo r > r; git add r; git commit -qm remote-main; git push -q origin HEAD:main
+git switch -q test; echo T > c; git add c; git commit -qm ct
+git switch -q main; echo M > c; git add c; git commit -qm cm; before="$(git rev-parse HEAD)"; echo keep > u.txt
+o="$(bash "$HERE/sync_main_test.sh" --fix 2>&1)"; rc=$?
+check "sync --fix: conflict in the second ref reported" "$o" 'merging test into main conflicts in: c.*nothing was changed'
+[ $rc -eq 6 ] && ok "sync --fix: second-ref conflict rc 6" || bad "sync --fix: second-ref conflict rc $rc (want 6)"
+[ "$(git rev-parse HEAD)" = "$before" ] && ok "sync --fix: HEAD back where it was" || bad "sync --fix: the first merge commit was left"
+[ "$(git status --porcelain)" = "?? u.txt" ] && ok "sync --fix: tree as before, untracked file kept" || bad "sync --fix: $(git status --porcelain)"
+empty "sync --fix: no merge announced that was undone" "$(printf '%s' "$o" | grep '^merged:')"
+git switch -q --detach origin/main; echo n > u.txt; git add -f u.txt 2>/dev/null; git commit -qm u; git push -q origin HEAD:main; git switch -q main; echo keep > u.txt
+o="$(bash "$HERE/sync_main_test.sh" --fix 2>&1)"; rc=$?
+check "sync --fix: untracked file in the way is not called a conflict" "$o" 'could not merge origin/main into main.*u.txt'
+[ $rc -eq 6 ] && [ "$(cat u.txt)" = keep ] && ok "sync --fix: untracked file untouched" || bad "sync --fix: rc $rc, u.txt=$(cat u.txt)"
+rm -f u.txt; echo staged > z; git add z
+o="$(bash "$HERE/sync_main_test.sh" --fix 2>&1)"
+check "sync: staged changes refused" "$o" 'stop: uncommitted changes'
+git rm -q --cached z; rm -f z
+cd "$T/s"
 git switch -q -c feat; o="$(bash "$HERE/sync_main_test.sh" 2>&1)"
 check "sync: refuses a feature branch" "$o" "stop: on 'feat'"
 

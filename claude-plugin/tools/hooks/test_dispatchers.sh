@@ -224,6 +224,14 @@ rg "al-developer without an Issue: denied, told to ask" DENY "$(task Task bc-dev
 RGSID=rg-session-4
 rg "al-developer with the Issue in the brief: allowed" SILENT "$(task Task bc-dev:al-developer 'Fix the typo. BC Issue: 4821')"
 rg "al-developer is asked once per session" SILENT "$(task Task bc-dev:al-developer 'Fix another typo')"
+if [ -n "$PY" ]; then
+  out="$(cd "$RG" && task Task bc-dev:al-developer 'Second task. BC Issue: 77' | ALDC_SPEC_GUARD_DISABLE=1 bash "$PRE")"
+  case "$out" in *'"deny"'*) bad "second Issue denied" ;; *"dalla Issue 4821 alla Issue 77"*) ok "a second Issue in the brief: starts, and says the session moves" ;; *) bad "second Issue (got: ${out:0:160})" ;; esac
+  [ "$(cat "$ALDC_LIVE_DIR/rg-session-4.issue")" = 77 ] && ok "a second Issue in the brief: the session is linked to it" || bad "second Issue not linked"
+  rg "same Issue again: silent" SILENT "$(task Task bc-dev:al-developer 'More. BC Issue: 77')"
+  rg "none in the brief does not undo a link" SILENT "$(task Task bc-dev:al-developer 'More. BC Issue: none')"
+  [ "$(cat "$ALDC_LIVE_DIR/rg-session-4.issue")" = 77 ] && ok "the link survives a brief that says none" || bad "link lost"
+fi
 RGSID=rg-session-5
 from_sub="$(task Task bc-dev:al-developer 'Fix the typo')"
 rg "al-developer launched by a subagent: not asked" SILENT "${from_sub/\"tool_name\"/\"agent_type\":\"bc-dev:al-triage\",\"agent_id\":\"s1\",\"tool_name\"}"

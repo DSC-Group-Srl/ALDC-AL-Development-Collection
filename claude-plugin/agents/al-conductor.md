@@ -233,10 +233,11 @@ chain several in one Bash call (`$EMIT … ; $EMIT …`):
      BCQuality task-context you build from `app.json` (per
      `docs/templates/bcquality-task-context.md`), depth `full` for posting/performance/
      security-sensitive waves else `light`;
-   - the **test lane** via Bash (`bc-dev:skill-test-lane` §2): prepare → acquire → publish base
-     app → publish test app → run the wave's codeunits (all codeunits on the last wave) →
-     **release, always**. Skipped when the user accepted no tests. A version rejection →
-     `nextScratchVersion` from the lane (revision bump, **never build + 1** — that collides
+   - the **test lane** via Bash (`bc-dev:skill-test-lane` §2): prepare → acquire (it prints a
+     `token`: pass `--token <token>` to every command that follows) → publish base app →
+     publish test app → run the wave's codeunits (all codeunits on the last wave) →
+     **release, always**. Never `release --force` without the user's yes. Skipped when the user
+     accepted no tests. A version rejection → `nextScratchVersion` from the lane (revision bump, **never build + 1** — that collides
      with the next AL-Go CI build, #89), restored before the wave commit (`skill-test-lane` §2).
      A DSC dependency missing or older on the environment (`dependency-missing`,
      `server-compile-failed`) → publish it yourself under the same lock and go on; it is not

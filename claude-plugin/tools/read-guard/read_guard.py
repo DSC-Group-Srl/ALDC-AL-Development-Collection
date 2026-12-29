@@ -418,7 +418,7 @@ def decide(payload: dict) -> dict | None:
 
 def main() -> int:
     try:
-        payload = json.loads(sys.stdin.read() or "{}")
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", errors="replace") or "{}")
         res = decide(payload) if isinstance(payload, dict) else None
     except Exception:
         return 0
@@ -593,6 +593,31 @@ def self_test() -> int:
         ("shell cat piped untouched", call("Bash", {"command": f'cat "{big}" | grep x'}) is None),
         ("agent short name", short_agent({"agent_type": "p:al-developer"}) == "al-developer"
          and short_agent({}) == "main"),
+    ]
+    accented = os.path.join(ws, "Nicol\u00f2 \u20ac")
+    os.makedirs(os.path.join(accented, "app", "src"))
+    os.makedirs(os.path.join(accented, ".git"))
+    make_workspace(accented)
+    odd = os.path.join(accented, "app", "src", "Quantit\u00e0" + os.path.splitext(SAMPLE_NAME)[1])
+    shutil.copyfile(big, odd)
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+
+    def drive(tool, inp):
+        payload = {"tool_name": tool, "tool_input": inp, "cwd": accented}
+        cp = subprocess.run([sys.executable, os.path.abspath(__file__)], env=env, capture_output=True,
+                            input=json.dumps(payload, ensure_ascii=False).encode("utf-8"), timeout=60)
+        return hso(json.loads(cp.stdout.decode("utf-8") or "{}"))
+
+    read_odd = drive("Read", {"file_path": odd})
+    cat_odd = drive("Bash", {"command": f'cat "{odd}"'})
+    checks += [
+        ("accented path, UTF-8 stdin: read rewritten with the same path",
+         read_odd.get("updatedInput") == {"file_path": odd, "offset": 1, "limit": 350}),
+        ("accented path: file name and outline in the context",
+         os.path.basename(odd) in read_odd.get("additionalContext", "")
+         and all(x in read_odd["additionalContext"] for x in (TS_EXPECT if have_node else SAMPLE_EXPECT))),
+        ("accented path: shell cat rewritten with the same path",
+         cat_odd.get("updatedInput") == {"command": f'head -n 350 "{odd}"'}),
     ]
     TS_TIMEOUT, real_timeout = 0.001, TS_TIMEOUT
     shutil.rmtree(cache, ignore_errors=True)

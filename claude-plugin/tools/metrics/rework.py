@@ -289,6 +289,18 @@ def self_test() -> int:
          and "writer=main" in margs),
         ("the reason must be one word of the list", "exactly one of" in ctx),
     ]
+    import shutil
+
+    import usage
+
+    home = tempfile.mkdtemp()
+    q = os.path.join(repo, "src", "Quantit\u00e0 \u00c1.al")
+    commit(now - 20 * 86400, "codeunit 50103 Q\n{\nQtyLine := 1;\n}\n", q)
+    answer = usage.run_script("rework.py", ["hook"], {
+        "session_id": sid, "tool_name": "Edit", "agent_type": "bc-dev:al-developer",
+        "tool_input": {"file_path": q, "old_string": "QtyLine := 1;", "new_string": "QtyLine := 2;"}}, home).stdout
+    shutil.rmtree(home, ignore_errors=True)
+    checks.append(("UTF-8 payload on a cp1252 PC: an accented file name is found", b"about 20 days ago" in answer))
     ok = True
     for name, passed in checks:
         print(f"  {'PASS' if passed else 'FAIL'}  {name}")
@@ -302,8 +314,9 @@ def main(argv: list[str]) -> int:
     if argv[:1] != ["hook"]:
         return 0
     try:
-        payload = json.loads(sys.stdin.read() or "{}")
-        out, args = plan(payload, time.time()) if isinstance(payload, dict) else (None, [])
+        import usage
+
+        out, args = plan(usage.read_payload(), time.time())
         if out:
             print(json.dumps(out))
             sys.stdout.flush()

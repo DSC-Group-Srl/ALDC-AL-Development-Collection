@@ -69,7 +69,7 @@ def _claude_email() -> str:
 def _git_email(*scope: str) -> str:
     try:
         return subprocess.run(["git", "config", *scope, "user.email"], capture_output=True,
-                              text=True, timeout=3).stdout.strip()
+                              text=True, encoding="utf-8", errors="replace", timeout=3).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""
 

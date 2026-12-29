@@ -19,7 +19,7 @@
 #   - the session already holds the answer (tools/metrics/emit.py AldcIssue issueNo=<n|none>,
 #     run by skill-bc-issue after the user's answer), or
 #   - the brief names a NUMBER (`BC Issue: 4821`): the guard links the session to it itself
-#     (AldcIssue source=brief), because up to 9.4 a number written only in the brief was never
+#     (AldcIssue source=brief), also when the session was on another Issue, because up to 9.4 a number written only in the brief was never
 #     recorded and the run's telemetry carried no Issue.
 # A brief that only says `BC Issue: none` no longer passes on its own: on 9.x most runs started
 # that way with no Issue and no trace of anyone being asked. "No Issue" stays a valid answer -
@@ -123,21 +123,28 @@ if [ -z "$PY" ] || [ -z "$sid" ]; then
   { [ "$agent" = al-developer ] || [ -n "$brief_no" ] || [ -n "$brief_none" ]; } && allow
 fi
 
-# 2. The session already holds the user's answer (a number or none).
+# 2. The session already holds the user's answer (a number or none), and the brief names no other
+# number: a session that moves on to a second task names its Issue there.
 if [ -n "$sid" ]; then
   live="${ALDC_LIVE_DIR:-$HOME/.claude/aldc-plugin-data/live}"
   ans="$(head -c 32 "$live/$sid.issue" 2>/dev/null | tr -d '\r\n ' | tr '[:upper:]' '[:lower:]')"
-  case "$ans" in
-    none) allow ;;
-    ""|*[!0-9]*) ;;
-    *) allow ;;
-  esac
+  if [ -z "$brief_no" ] || [ "$brief_no" = "$ans" ]; then
+    case "$ans" in
+      none) allow ;;
+      ""|*[!0-9]*) ;;
+      *) allow ;;
+    esac
+  fi
 fi
 
 # 3. The brief names a number: record it for the session, then let the run start.
 if [ -n "$brief_no" ]; then
   [ -n "$PY" ] && [ -n "$sid" ] && "$PY" "$here/../metrics/emit.py" AldcIssue "issueNo=$brief_no" \
     source=brief --session "$sid" >/dev/null 2>&1
+  case "${ans:-}" in
+    ""|*[!0-9]*) ;;
+    *) [ -n "$gate_ctx" ] || gate_ctx="{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"ALDC Issue: la sessione passa dalla Issue $ans alla Issue $brief_no, come indicato nel brief: da ora telemetria e note vanno sulla $brief_no. Dillo all'utente in una riga; se il lavoro sulla $ans non ha ancora la sua nota, proponi di scriverla.\"}}" ;;
+  esac
   allow
 fi
 
@@ -158,4 +165,4 @@ rule=no-bc-issue
 [ "$agent" = al-developer ] && rule=no-bc-issue-developer
 hook_event issue-run-guard deny "$rule" "${#INPUT}" >/dev/null 2>&1 || true
 printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' \
-  "ALDC Issue: $agent parte solo dopo che l'utente ha detto a quale Issue di Business Central appartiene il lavoro, e nessuno lo ha ancora chiesto. Prima individua la Issue probabile con bc-dev:skill-bc-issue: la proprietà customer del repository più le Issue aperte assegnate a questo sviluppatore (tools/issue/whoami.sh dà l'e-mail aziendale dell'account gh, List_Employees la collega al dipendente). Poi PROPONILA con AskUserQuestion: 'È questa la Issue di Business Central per questo lavoro?', con la candidata migliore per prima, fino ad altre due, 'Nessuna Issue per questo lavoro' e la risposta libera per un altro numero. Non collegare mai una Issue senza il sì dell'utente; una Issue senza stima è normale. Se la connessione businesscentral non ha fatto l'accesso, chiedi direttamente il numero, con la stessa opzione 'Nessuna Issue'. Poi registra la risposta dove la leggono gli script: nella riga di intestazione della spec '**BC Issue:** <number> (<reference>)' o '**BC Issue:** none' (se il requisito ha una spec), e 'BC Issue: <number|none>' nel brief che passi ad $agent. Se la risposta è 'Nessuna Issue', registra anche: python <bc-dev plugin>/tools/metrics/emit.py AldcIssue issueNo=none source=user (un brief che dice solo 'BC Issue: none' non basta). Dopo, rilancia bc-dev:$agent. Si chiede una volta sola per sessione. Se nessuno può rispondere (sessione senza utente), registra issueNo=none source=agent e rilancia. Non indovinare un numero e non scrivere 'none' senza aver chiesto."
+  "ALDC Issue: $agent parte solo dopo che l'utente ha detto a quale Issue di Business Central appartiene il lavoro, e nessuno lo ha ancora chiesto. Prima individua la Issue probabile con bc-dev:skill-bc-issue: la proprietà customer del repository più le Issue aperte assegnate a questo sviluppatore (tools/issue/whoami.sh dà l'e-mail aziendale dell'account gh, List_Employees la collega al dipendente). Poi PROPONILA con AskUserQuestion: 'È questa la Issue di Business Central per questo lavoro?', con la candidata migliore per prima, fino ad altre due, 'Nessuna Issue per questo lavoro' e la risposta libera per un altro numero. Non collegare mai una Issue senza il sì dell'utente; una Issue senza stima è normale. Se la connessione businesscentral non ha fatto l'accesso, chiedi direttamente il numero, con la stessa opzione 'Nessuna Issue'. Poi registra la risposta dove la leggono gli script: nella riga di intestazione della spec '**BC Issue:** <number> (<reference>)' o '**BC Issue:** none' (se il requisito ha una spec), e 'BC Issue: <number|none>' nel brief che passi ad $agent. Se la risposta è 'Nessuna Issue', registra anche: python <bc-dev plugin>/tools/metrics/emit.py AldcIssue issueNo=none source=user (un brief che dice solo 'BC Issue: none' non basta). Dopo, rilancia bc-dev:$agent. Si chiede una volta sola per sessione; se poi il lavoro passa a un'altra Issue, scrivi 'BC Issue: <numero>' nel brief e la sessione si collega a quella. Se nessuno può rispondere (sessione senza utente), registra issueNo=none source=agent e rilancia. Non indovinare un numero e non scrivere 'none' senza aver chiesto."

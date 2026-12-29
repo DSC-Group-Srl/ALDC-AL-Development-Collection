@@ -155,8 +155,10 @@ fix round and shared-files mode alike. A fix round with no new worklist still wr
   was ambiguous or silent, a symbol/event that did not exist as assumed, the environment, a
   flaky test, a style/analyzer finding, other)
 
-Rework: {bug | requirement-change | review-finding | refactor | other}
-(only when you changed lines committed before this run, at the start of a line; otherwise drop it)
+Rework: {bug | misunderstood | changed | extend | refactor | polish}
+(only when you changed lines committed before this run, at the start of a line; otherwise drop it.
+bug = the old code was wrong; misunderstood = the requirement meant something else; changed = the
+requirement changed since; extend = new work on top, the old code was right; polish = names, style)
 
 ### KB
 - {decision | bug} · {title} · {what was chosen or found, why, alternatives turned down} · names: {customer, app, objects}

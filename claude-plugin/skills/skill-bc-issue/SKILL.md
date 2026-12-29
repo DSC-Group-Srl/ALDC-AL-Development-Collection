@@ -161,7 +161,8 @@ Rules for the proposal:
 **Before `al-conductor` or `al-developer` this always happens.** A guard (`tools/issue/run_guard.sh`)
 denies launching them until the answer is on record: the spec header says
 `**BC Issue:** <number>` or `none`, or the session holds it (the `emit.py AldcIssue` line in §2).
-A number in the brief is enough (the guard records it itself); `BC Issue: none` in the brief
+A number in the brief is enough (the guard records it itself, also when the session was on another
+Issue: a second task in the same session only needs its own `BC Issue:` in the brief); `BC Issue: none` in the brief
 alone is not: run the `issueNo=none` line first.
 
 ## 2. Record the link

@@ -8,11 +8,13 @@ each other's apps mid-run, so every publish+test sequence goes through this lane
     lane.py configs  <project-dir>                     list usable launch.json configurations,
                                                        each with its env's current lock state
     lane.py prepare  <project-dir> <config-name>       write a single-config scratch project
-    lane.py acquire  <env-key> [--wait 900]            take the lock (blocks up to --wait s)
-    lane.py release  <env-key>                         give it back (idempotent)
-    lane.py status   <env-key>                         who holds it, since when
-    lane.py publish  <scratch-dir> <app-file>          al publishapp, classified result
-    lane.py run      <scratch-dir> <codeunit-id>...    al runtests per codeunit, parsed totals
+    lane.py acquire  <env-key> [--wait 900]            take the lock (blocks up to --wait s),
+                                                       prints the owner `token`
+    lane.py release  <env-key> [--token T] [--force]   give it back (idempotent)
+    lane.py refresh  <env-key> [--token T]             "still working" (long work outside the lane)
+    lane.py status   <env-key>                         who holds it, last sign of life
+    lane.py publish  <scratch-dir> <app-file> [--token T]        al publishapp, classified result
+    lane.py run      <scratch-dir> <codeunit-id>... [--token T]  al runtests per codeunit, parsed totals
 
 WHY A SCRATCH PROJECT: the AL CLI (18.x) lower-cases every option it receives, so
 `--environmentType Sandbox` never binds; `--project <dir>` is the only reliable way to
@@ -20,10 +22,25 @@ target an environment, and it reads the FIRST configuration in that dir's
 .vscode/launch.json. `prepare` writes a scratch dir holding only the chosen configuration.
 
 THE LOCK is a directory (mkdir is atomic on every filesystem we run on — same pattern as
-tools/bcquality/precondition_hook.sh) under ~/.claude/aldc-testlane/, keyed by a hash of the
-environment identity (server+instance or environmentName, plus tenant), so two projects
-pointing at the same environment share one lock. A holder that died is recovered after
---stale seconds (default 1800). Two developers on DIFFERENT machines are not covered.
+tools/bcquality/precondition_hook.sh) under ~/.claude/aldc-testlane/ (override:
+$ALDC_LANE_LOCK_ROOT), keyed by a hash of the environment identity (server+instance or
+environmentName, plus tenant), so two projects pointing at the same environment share one
+lock. Two developers on DIFFERENT machines are not covered.
+
+Every change of a lock (take, steal, refresh, release) happens under an OS file lock on
+<env-key>.guard, which the OS drops when a process dies: two waiters cannot both steal a stale
+lock, and nobody can delete a lock that was just taken.
+
+THE OWNER is the `token` that acquire prints; it lives in the lock's owner.json. Without
+--token the caller is recognised by its session (CLAUDE_CODE_SESSION_ID), so the plain
+`release <env-key>` keeps working. Parallel agents of ONE session share that id: as soon as a
+second one asks for a lock its own session holds, the lock is marked `contested` and only the
+token identifies the owner. Somebody else's lock is never released without --force, which is
+for a human decision.
+
+STALE: owner.json's `since` is the last sign of life (`acquiredAt` is when the lock was taken).
+publish and run renew it every $ALDC_LANE_BEAT_S seconds (default 60) while `al` works, so only
+a holder that has done nothing for --stale seconds (default 1800) is recovered.
 
 Every command prints one JSON object on stdout and exits 0 unless the arguments are wrong,
 so agents parse results instead of scraping logs. Timings are emitted as AldcLane metrics.
@@ -31,6 +48,7 @@ so agents parse results instead of scraping logs. Timings are emitted as AldcLan
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -39,9 +57,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import uuid
 
-LOCK_ROOT = os.path.join(os.path.expanduser("~"), ".claude", "aldc-testlane")
+LOCK_ROOT = (os.environ.get("ALDC_LANE_LOCK_ROOT")
+             or os.path.join(os.path.expanduser("~"), ".claude", "aldc-testlane"))
+BEAT_S = float(os.environ.get("ALDC_LANE_BEAT_S") or 60)
 STALE_S = 1800  # a holder older than this is presumed dead (acquire --stale default)
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -175,36 +197,148 @@ def _lock_dir(key: str) -> str:
     return os.path.join(LOCK_ROOT, f"{key}.lock")
 
 
-def _owner() -> dict:
-    return {"pid": os.getpid(), "session": (os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("CLAUDE_SESSION_ID", ""))[:8],
+def _session() -> str:
+    return (os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("CLAUDE_SESSION_ID", ""))[:8]
+
+
+def _owner(contested: bool) -> dict:
+    now = time.time()
+    return {"pid": os.getpid(), "session": _session(),
             "host": os.environ.get("COMPUTERNAME") or os.environ.get("HOSTNAME", ""),
-            "since": time.time()}
+            "since": now, "acquiredAt": now, "token": uuid.uuid4().hex[:12], "contested": contested}
+
+
+def _public(owner: dict) -> dict:
+    """The owner as shown to others: never its token."""
+    return {k: v for k, v in owner.items() if k != "token"}
+
+
+@contextlib.contextmanager
+def _guard(key: str, timeout: float = 30):
+    """Exclusive access to the lock of `key` for a few milliseconds, across processes and threads."""
+    os.makedirs(LOCK_ROOT, exist_ok=True)
+    fd = os.open(os.path.join(LOCK_ROOT, f"{key}.guard"), os.O_RDWR | os.O_CREAT)
+    try:
+        if os.name == "nt":
+            import msvcrt
+            attempt = lambda: msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            unlock = lambda: msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            attempt = lambda: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            unlock = lambda: fcntl.flock(fd, fcntl.LOCK_UN)
+        end = time.monotonic() + timeout
+        while True:
+            try:
+                attempt()
+                break
+            except OSError:
+                if time.monotonic() > end:
+                    raise
+                time.sleep(0.02)
+        try:
+            yield
+        finally:
+            unlock()
+    finally:
+        os.close(fd)
+
+
+def _write_owner(d: str, owner: dict) -> None:
+    """Atomic replace, repeated while a reader or an antivirus has the file open (Windows)."""
+    tmp = os.path.join(d, "owner.tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(owner, fh)
+    for left in range(50, -1, -1):
+        try:
+            os.replace(tmp, os.path.join(d, "owner.json"))
+            return
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.02)
+
+
+def _remove_lock(d: str) -> bool:
+    for _ in range(50):
+        shutil.rmtree(d, ignore_errors=True)
+        if not os.path.isdir(d):
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def _take(key: str, stale: float, contested: bool = False) -> tuple[dict | None, dict, bool]:
+    """One attempt: (my owner record or None, the previous/current holder, was it stale)."""
+    d = _lock_dir(key)
+    with _guard(key):
+        holder, recovered = {}, False
+        try:
+            os.mkdir(d)
+        except FileExistsError:
+            holder = _read_owner(d)
+            same = bool(_session()) and holder.get("session") == _session()
+            contested = contested or same
+            age = _age(d)
+            if age is None or age <= stale:
+                if same and holder.get("token") and not holder.get("contested"):
+                    _write_owner(d, {**holder, "contested": True})
+                return None, holder, False
+            recovered = True
+        mine = _owner(contested)
+        _write_owner(d, mine)
+        return mine, holder, recovered
+
+
+def _standing(owner: dict, token: str) -> str:
+    """Is the lock of this caller? mine / other / ambiguous (two agents of one session)."""
+    if token:
+        return "mine" if token == owner.get("token") else "other"
+    if not _session() or owner.get("session") != _session():
+        return "other"
+    return "ambiguous" if owner.get("contested") else "mine"
+
+
+def _touch(key: str, token: str) -> tuple[str, dict]:
+    """Renew the lock if it belongs to this caller: (free / mine / other / ambiguous, owner)."""
+    d = _lock_dir(key)
+    with _guard(key):
+        if not os.path.isdir(d):
+            return "free", {}
+        owner = _read_owner(d)
+        state = _standing(owner, token)
+        if state == "mine":
+            _write_owner(d, {**owner, "since": time.time()})
+        return state, owner
+
+
+STANDING_HINTS = {
+    "free": "Nobody holds the lane, so your lock is gone (stale or released) and what is installed may have "
+            "changed: `acquire` again and repeat the cycle from the first publish.",
+    "other": "The lane belongs to another run. `acquire <envKey> --wait 900` queues behind it. If you hold the "
+             "lane, pass --token <the token your acquire printed>.",
+    "ambiguous": "Two agents of this session want this lane, so the session no longer says which one holds it: pass "
+                 "--token <the token your acquire printed>. No token = your acquire did not get the lane.",
+}
 
 
 def cmd_acquire(key: str, wait: float, stale: float) -> int:
-    d = _lock_dir(key)
-    os.makedirs(LOCK_ROOT, exist_ok=True)
     t0 = time.time()
-    recovered = 0
+    contested = False
     while True:
-        try:
-            os.mkdir(d)
-            with open(os.path.join(d, "owner.json"), "w", encoding="utf-8") as fh:
-                json.dump(_owner(), fh)
-            waited = round(time.time() - t0, 1)
-            emit_metric(["result=acquired", f"lockWaitS={waited}", f"staleRecovered={recovered}"])
-            return out({"ok": True, "acquired": True, "waitedS": waited, "staleRecovered": recovered})
-        except FileExistsError:
-            age = _age(d)
-            if age is not None and age > stale:
-                shutil.rmtree(d, ignore_errors=True)
-                recovered += 1
-                continue
-            if time.time() - t0 >= wait:
-                emit_metric(["result=lock-timeout", f"lockWaitS={round(time.time() - t0, 1)}"])
-                return out({"ok": False, "acquired": False, "waitedS": round(time.time() - t0, 1),
-                            "holder": _read_owner(d)})
-            time.sleep(5)
+        mine, holder, recovered = _take(key, stale, contested)
+        waited = round(time.time() - t0, 1)
+        if mine:
+            emit_metric(["result=acquired", f"lockWaitS={waited}", f"staleRecovered={int(recovered)}"])
+            return out({"ok": True, "acquired": True, "token": mine["token"], "waitedS": waited,
+                        "staleRecovered": int(recovered)})
+        same = bool(_session()) and holder.get("session") == _session()
+        contested = contested or same
+        if time.time() - t0 >= wait:
+            emit_metric(["result=lock-timeout", f"lockWaitS={waited}"])
+            return out({"ok": False, "acquired": False, "waitedS": waited, "holder": _public(holder),
+                        "sameSession": same})
+        time.sleep(min(5, max(0.05, wait - (time.time() - t0))))
 
 
 def _age(d: str) -> float | None:
@@ -225,11 +359,91 @@ def _read_owner(d: str) -> dict:
         return {}
 
 
-def cmd_release(key: str) -> int:
+def cmd_release(key: str, token: str = "", force: bool = False) -> int:
     d = _lock_dir(key)
-    existed = os.path.isdir(d)
-    shutil.rmtree(d, ignore_errors=True)
-    return out({"ok": True, "released": existed})
+    with _guard(key):
+        if not os.path.isdir(d):
+            return out({"ok": True, "released": False})
+        owner = _read_owner(d)
+        state = "mine" if force else _standing(owner, token)
+        if state != "mine":
+            return out({"ok": False, "released": False,
+                        "error": "token-needed" if state == "ambiguous" else "not-owner",
+                        "holder": _public(owner),
+                        "hint": STANDING_HINTS[state] + " --force releases it anyway: only when the user decides so."})
+        gone = _remove_lock(d)
+    res = {"ok": gone, "released": gone}
+    if force:
+        res.update(forced=True, holder=_public(owner))
+    return out(res)
+
+
+def cmd_refresh(key: str, token: str = "") -> int:
+    state, owner = _touch(key, token)
+    if state == "mine":
+        return out({"ok": True, "refreshed": True})
+    return out({"ok": False, "refreshed": False, "holder": _public(owner), "hint": STANDING_HINTS[state]})
+
+
+class Lane:
+    """Keeps the caller's lock alive while `al` works against the scratch project's environment.
+
+    `refusal` is set when the lane belongs to somebody else: nothing may run. With a free lane and
+    no token the lock is taken for this one command and given back (`borrowed`). `lost` turns True
+    if the lock stops being ours half way (released with --force, or stolen after a suspend).
+    """
+
+    def __init__(self, scratch: str, token: str):
+        cfgs = load_configs(scratch)
+        self.key = env_key(cfgs[0]) if cfgs else ""
+        self.token = token
+        self.refusal: dict | None = None
+        self.borrowed = self.lost = False
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._beat, daemon=True)
+
+    def __enter__(self) -> "Lane":
+        if not self.key:
+            return self
+        state, owner = _touch(self.key, self.token)
+        if state == "free" and not self.token:
+            mine, owner, _ = _take(self.key, STALE_S)
+            state = "mine" if mine else "other"
+            self.borrowed = bool(mine)
+            owner = mine or owner
+        if state != "mine":
+            self.refusal = {"ok": False, "result": "lane-not-held", "holder": _public(owner),
+                            "hint": STANDING_HINTS[state]}
+            emit_metric(["result=lane-not-held"])
+            return self
+        self.token = owner.get("token", "")
+        self._thread.start()
+        return self
+
+    def _beat(self) -> None:
+        while not self._stop.wait(BEAT_S):
+            try:
+                if _touch(self.key, self.token)[0] != "mine":
+                    self.lost = True
+                    return
+            except OSError:
+                continue
+
+    def __exit__(self, *exc) -> None:
+        self._stop.set()
+        if self._thread.is_alive():
+            self._thread.join()
+        if self.borrowed:
+            with open(os.devnull, "w", encoding="utf-8") as null, contextlib.redirect_stdout(null):
+                cmd_release(self.key, self.token)
+
+    def report(self, payload: dict) -> dict:
+        if self.borrowed:
+            payload["borrowedLane"] = True
+        if self.lost:
+            payload.update(ok=False, laneLost=True, hint="The lock was taken away while this command was working, so "
+                           "another run may have changed the environment: do not trust this result. " + STANDING_HINTS["free"])
+        return payload
 
 
 def _lock_state(key: str, stale: float = STALE_S) -> dict:
@@ -238,7 +452,7 @@ def _lock_state(key: str, stale: float = STALE_S) -> dict:
     if not os.path.isdir(d):
         return {"locked": False}
     age = round(_age(d) or 0)
-    return {"locked": True, "holder": _read_owner(d), "ageS": age, "stale": age > stale}
+    return {"locked": True, "holder": _public(_read_owner(d)), "ageS": age, "stale": age > stale}
 
 
 def cmd_status(key: str) -> int:
@@ -376,9 +590,12 @@ PUBLISH_HINTS = {
 }
 
 
-def cmd_publish(scratch: str, app: str) -> int:
+def cmd_publish(scratch: str, app: str, token: str = "") -> int:
     t0 = time.time()
-    code, text = _al(["publishapp", app, "--project", scratch], timeout=900)
+    with Lane(scratch, token) as lane:
+        if lane.refusal:
+            return out(lane.refusal)
+        code, text = _al(["publishapp", app, "--project", scratch], timeout=900)
     res = _classify_publish(code, text)
     emit_metric([f"result=publish-{res}", f"publishS={round(time.time() - t0, 1)}"])
     reason = next((ln.split("Reason:", 1)[1].strip() for ln in text.splitlines()
@@ -394,7 +611,7 @@ def cmd_publish(scratch: str, app: str) -> int:
     if vb and res == vb[0]:
         payload["blockingVersion"] = vb[1]
         payload["nextScratchVersion"] = scratch_version(vb[1])
-    return out(payload)
+    return out(lane.report(payload))
 
 
 _AL1024 = ("error AL1024: A package with publisher 'DSC Group Srl', name 'Dyna License Test Library', and a version "
@@ -405,13 +622,23 @@ RE_TOTALS = re.compile(r"Test run completed:\s*(\d+)\s+passed,\s*(\d+)\s+failed,
 RE_LINE = re.compile(r"^\s*(PASS|FAIL|SKIP|ERROR)\s+(\S.*?)\s*\((\d+)ms\)", re.M)
 
 
-def cmd_run(scratch: str, codeunits: list[str]) -> int:
+def cmd_run(scratch: str, codeunits: list[str], token: str = "") -> int:
+    with Lane(scratch, token) as lane:
+        if lane.refusal:
+            return out(lane.refusal)
+        payload = _run_codeunits(scratch, codeunits, lane)
+    return out(lane.report(payload))
+
+
+def _run_codeunits(scratch: str, codeunits: list[str], lane: Lane) -> dict:
     t0 = time.time()
     results = []
     tot = {"passed": 0, "failed": 0, "skipped": 0}
     for cu in codeunits:
         if not cu.isdigit():
             continue
+        if lane.lost:
+            break
         code, text = _al(["runtests", cu, "--project", scratch], timeout=1800)
         m = RE_TOTALS.search(text)
         entry = {"codeunit": int(cu), "exit": code}
@@ -432,9 +659,9 @@ def cmd_run(scratch: str, codeunits: list[str]) -> int:
     ran = tot["passed"] + tot["failed"]
     emit_metric(["result=ran" if ran else "result=nothing-ran", f"runS={round(time.time() - t0, 1)}",
                  f"passed={tot['passed']}", f"failed={tot['failed']}", f"skipped={tot['skipped']}"])
-    return out({"ok": tot["failed"] == 0 and ran > 0
-                and all("error" not in r and not r.get("notFound") for r in results),
-                "seconds": round(time.time() - t0, 1), **tot, "codeunits": results})
+    return {"ok": tot["failed"] == 0 and ran > 0
+            and all("error" not in r and not r.get("notFound") for r in results),
+            "seconds": round(time.time() - t0, 1), **tot, "codeunits": results}
 
 
 def emit_metric(pairs: list[str]) -> None:
@@ -461,6 +688,21 @@ def main(argv: list[str]) -> int:
             return v
         return default
 
+    def text(name: str) -> str:
+        if name not in a:
+            return ""
+        i = a.index(name)
+        v = a[i + 1] if i + 1 < len(a) else ""
+        del a[i:i + 2]
+        if not v or v.startswith("--"):
+            raise SystemExit(out({"ok": False, "error": f"{name} needs a value"}) or 2)
+        return v
+
+    token = text("--token") if cmd in ("release", "refresh", "publish", "run") else ""
+    force = cmd == "release" and "--force" in a
+    if force:
+        a.remove("--force")
+
     if cmd == "configs" and a:
         return cmd_configs(a[0])
     if cmd == "prepare" and len(a) >= 2:
@@ -469,13 +711,15 @@ def main(argv: list[str]) -> int:
         wait, stale = opt("--wait", 900), opt("--stale", STALE_S)
         return cmd_acquire(a[0], wait, stale)
     if cmd == "release" and a:
-        return cmd_release(a[0])
+        return cmd_release(a[0], token, force)
+    if cmd == "refresh" and a:
+        return cmd_refresh(a[0], token)
     if cmd == "status" and a:
         return cmd_status(a[0])
     if cmd == "publish" and len(a) >= 2:
-        return cmd_publish(a[0], a[1])
+        return cmd_publish(a[0], a[1], token)
     if cmd == "run" and len(a) >= 2:
-        return cmd_run(a[0], a[1:])
+        return cmd_run(a[0], a[1:], token)
     if cmd == "metric":
         emit_metric(a)
         return 0
@@ -486,11 +730,12 @@ def main(argv: list[str]) -> int:
 
 
 def self_test() -> int:
-    global LOCK_ROOT
+    global LOCK_ROOT, BEAT_S, _al
     import io
-    import contextlib
 
     LOCK_ROOT = tempfile.mkdtemp()
+    os.environ["ALDC_LANE_LOCK_ROOT"] = LOCK_ROOT
+    os.environ["CLAUDE_CODE_SESSION_ID"] = "sess-one"
     os.environ["ALDC_LANE_NO_METRICS"] = "1"
     os.environ["ALDC_LANE_NO_PROBE"] = "1"
     proj = tempfile.mkdtemp()
@@ -526,7 +771,113 @@ def self_test() -> int:
     a3 = run("acquire", key, "--wait", "0", "--stale", "60")
     r = run("release", key)
     r2 = run("release", key)
+
+    def as_session(sid: str, *args: str) -> dict:
+        os.environ["CLAUDE_CODE_SESSION_ID"] = sid
+        try:
+            return run(*args)
+        finally:
+            os.environ["CLAUDE_CODE_SESSION_ID"] = "sess-one"
+
+    def edit_owner(**change) -> None:
+        path = os.path.join(LOCK_ROOT, f"{key}.lock")
+        with _guard(key):
+            _write_owner(path, {**_read_owner(path), **change})
+
+    scratch = p["scratch"]
+    lk = {}
+    lk["mine"] = run("acquire", key, "--wait", "0")
+    lk["foreign"] = as_session("sess-two", "release", key)
+    lk["foreign_publish"] = as_session("sess-two", "publish", scratch, "x.app")
+    lk["foreign_status"] = as_session("sess-two", "status", key)
+    lk["nosession"] = as_session("", "release", key)
+    lk["nosession_token"] = as_session("", "release", key, "--token", lk["mine"]["token"])
+
+    lk["first"] = run("acquire", key, "--wait", "0")
+    lk["twin"] = run("acquire", key, "--wait", "0")
+    lk["twin_release"] = run("release", key)
+    lk["twin_run"] = run("run", scratch, "50100")
+    lk["wrong_token"] = run("release", key, "--token", "nope")
+    lk["right_token"] = run("release", key, "--token", lk["first"]["token"])
+
+    run("acquire", key, "--wait", "0")
+    lk["forced"] = as_session("sess-two", "release", key, "--force")
+    lk["after_force"] = run("status", key)
+
+    real_al, real_beat, BEAT_S = _al, BEAT_S, 0.1
+    stolen = []
+
+    def slow_al(args: list[str], timeout: int) -> tuple[int, str]:
+        edit_owner(since=time.time() - 5000)
+        time.sleep(0.8)
+        stolen.append(as_session("sess-two", "acquire", key, "--wait", "0", "--stale", "60"))
+        return 0, "Test run completed: 1 passed, 0 failed, 0 skipped." if args[0] == "runtests" else "published"
+
+    def robbed_al(args: list[str], timeout: int) -> tuple[int, str]:
+        as_session("sess-two", "release", key, "--force")
+        as_session("sess-two", "acquire", key, "--wait", "0")
+        time.sleep(0.8)
+        return 0, "Test run completed: 1 passed, 0 failed, 0 skipped."
+
+    try:
+        _al = slow_al
+        held = run("acquire", key, "--wait", "0")
+        lk["run_alive"] = run("run", scratch, "50100", "--token", held["token"])
+        lk["publish_alive"] = run("publish", scratch, "x.app")
+        _al = robbed_al
+        lk["robbed"] = run("run", scratch, "50100", "50101")
+        lk["robbed_next"] = run("publish", scratch, "x.app", "--token", held["token"])
+        lk["robber_safe"] = as_session("sess-two", "release", key)
+        lk["lost_token"] = run("publish", scratch, "x.app", "--token", held["token"])
+        _al = lambda args, timeout: (0, "ok" if run("status", key)["locked"] else "failed")
+        lk["borrowed"] = run("publish", scratch, "x.app")
+        lk["borrowed_after"] = run("status", key)
+    finally:
+        _al, BEAT_S = real_al, real_beat
+
+    run("acquire", key, "--wait", "0")
+    edit_owner(since=time.time() - 5000)
+    lk["refresh"] = run("refresh", key)
+    lk["refreshed"] = run("status", key)
+
+    rounds = []
+    for _ in range(4):
+        edit_owner(since=time.time() - 5000)
+        waiters = [subprocess.Popen([sys.executable, os.path.abspath(__file__), "acquire", key, "--wait", "0",
+                                     "--stale", "60"], stdout=subprocess.PIPE, text=True,
+                                    env={**os.environ, "CLAUDE_CODE_SESSION_ID": f"waiter-{i}"}) for i in range(6)]
+        got = [json.loads(w.communicate()[0]) for w in waiters]
+        winners = [g for g in got if g["acquired"]]
+        rounds.append(len(winners) == 1
+                      and _read_owner(os.path.join(LOCK_ROOT, f"{key}.lock"))["token"] == winners[0]["token"])
+
     checks = [
+        ("release by another session refused, holder named",
+         lk["foreign"]["released"] is False and lk["foreign"]["ok"] is False
+         and lk["foreign"]["holder"]["session"] == "sess-one" and "--force" in lk["foreign"]["hint"]),
+        ("publish on another session's lane refused", lk["foreign_publish"]["result"] == "lane-not-held"),
+        ("the token is never shown to others", all("token" not in h for h in (
+            lk["foreign"]["holder"], lk["foreign_status"]["holder"], lk["twin"]["holder"]))),
+        ("without a session id only the token releases",
+         lk["nosession"]["released"] is False and lk["nosession_token"]["released"] is True),
+        ("a second agent of the same session cannot release or use the first one's lane",
+         lk["twin"]["acquired"] is False and lk["twin"]["sameSession"] is True
+         and lk["twin_release"]["error"] == "token-needed" and lk["twin_run"]["result"] == "lane-not-held"),
+        ("wrong token refused, right token releases",
+         lk["wrong_token"]["error"] == "not-owner" and lk["right_token"]["released"] is True),
+        ("--force releases and names the holder", lk["forced"]["forced"] is True
+         and lk["forced"]["holder"]["session"] == "sess-one" and lk["after_force"]["locked"] is False),
+        ("a working run and publish are never stale", len(stolen) == 2 and not any(s["acquired"] for s in stolen)
+         and lk["run_alive"]["ok"] is True and lk["publish_alive"]["ok"] is True),
+        ("a lane lost half way is reported and stops the run", lk["robbed"]["laneLost"] is True
+         and lk["robbed"]["ok"] is False and len(lk["robbed"]["codeunits"]) == 1),
+        ("the old token does not work on the next owner's lane",
+         lk["robbed_next"]["result"] == "lane-not-held" and lk["robber_safe"]["released"] is True),
+        ("a token whose lock is gone is refused", lk["lost_token"]["result"] == "lane-not-held"),
+        ("publish on a free lane locks it for the command", lk["borrowed"]["ok"] is True
+         and lk["borrowed"]["borrowedLane"] is True and lk["borrowed_after"]["locked"] is False),
+        ("refresh is a sign of life", lk["refresh"]["refreshed"] is True and lk["refreshed"]["ageS"] < 60),
+        ("six waiters on a stale lock: exactly one steals it", rounds == [True] * 4),
         ("jsonc launch.json parsed", len(c["configurations"]) == 2),
         ("OnPrem target flags sandbox incompatible", c["usable"] == ["Docker"]),
         ("AL-Go dev-env script reported, local recommended for OnPrem target",

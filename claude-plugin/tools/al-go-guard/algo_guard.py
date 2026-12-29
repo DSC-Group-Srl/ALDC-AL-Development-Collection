@@ -3,7 +3,7 @@
 (mode `post`). Reads the hook payload on stdin, prints the hook JSON (or nothing) on stdout.
 
 pre, Bash|PowerShell: only the `command` field is read; backslash-newline continuations are joined,
-    heredoc bodies are removed and the command is split into segments outside quotes, so a
+    heredoc bodies are removed and the command is split into segments outside quotes and redirections, so a
     commit message or a description that mentions a workflow never matches.
       one `gh workflow run <Create release|Increment Version Number|Publish To AppSource>`
       missing a fixed input        -> updatedInput with `-f <input>=true` placed after the last
@@ -55,14 +55,26 @@ def strip_heredocs(cmd):
         pos = end.end()
 
 
-def segments(cmd):
-    """Split on ; && || | & newline $( ` outside quotes. Returns the list of segment texts."""
+def in_redirection(cmd, i, shell="Bash"):
+    """True when the & or | at cmd[i] belongs to a redirection operator: 2>&1, >&2, <&3, &>file,
+    &>>file, >|file. After a backslash-escaped > or < in bash it is an operator of its own."""
+    if cmd[i] == "&" and cmd.startswith(">", i + 1):
+        return True
+    if i == 0 or cmd[i - 1] not in ("<>" if cmd[i] == "&" else ">"):
+        return False
+    before = cmd[:i - 1]
+    return shell == "PowerShell" or (len(before) - len(before.rstrip("\\"))) % 2 == 0
+
+
+def segments(cmd, shell="Bash"):
+    """Split on ; && || | & newline $( ` outside quotes and redirections. Returns the list of
+    segment texts. A backslash is a plain character in PowerShell."""
     segs, cur, i, q = [], [], 0, None
     while i < len(cmd):
         c = cmd[i]
         if q:
             cur.append(c)
-            if c == "\\" and q == '"' and i + 1 < len(cmd):
+            if c == "\\" and q == '"' and shell != "PowerShell" and i + 1 < len(cmd):
                 cur.append(cmd[i + 1])
                 i += 2
                 continue
@@ -72,6 +84,8 @@ def segments(cmd):
             continue
         if c in "'\"":
             q = c
+            cur.append(c)
+        elif c in "&|" and in_redirection(cmd, i, shell):
             cur.append(c)
         elif c in ";|&\n`" or cmd.startswith("$(", i):
             segs.append("".join(cur))
@@ -93,6 +107,21 @@ def join_continuations(cmd):
     return re.sub(r"\\\r?\n", " ", cmd)
 
 
+REDIRECTION = (r"""(?P<redir>(?:(?<!\S)(?:%s))?(?:&>>?|<<<|<<-?|<>|>>|>\||[<>]&?)[ \t]*"""
+               r"""(?:"[^"]*"|'[^']*'|[^\s<>"'|&;])*)""")
+REDIRECTIONS = {
+    "Bash": re.compile(r""""(?:\\.|[^"\\])*"|'[^']*'|\\.|""" + REDIRECTION % r"\d+|\{\w+\}", re.S),
+    "PowerShell": re.compile(r""""[^"]*"|'[^']*'|""" + REDIRECTION % r"\d|\*", re.S),
+}
+STREAM = {"Bash": re.compile(r"\d+|\{\w+\}"), "PowerShell": re.compile(r"\d|\*")}
+
+
+def without_redirections(seg, shell="Bash"):
+    """The segment without its unquoted redirections (operator, stream number and target), so
+    they are not read as arguments of the command."""
+    return REDIRECTIONS[shell].sub(lambda m: " " if m.group("redir") else m.group(0), seg)
+
+
 def _win_tokens(seg):
     """Windows-tolerant split: a backslash is a plain character (PowerShell and cmd paths such
     as C:\\temp\\), quotes group words and are removed. None on an unclosed quote."""
@@ -104,9 +133,11 @@ def _win_tokens(seg):
 
 
 def tokens(seg, shell="Bash"):
-    """Words of one segment, or None when neither tokenizer can read it. PowerShell is read the
+    """Words of one segment without its redirections, or None when neither tokenizer can read it. PowerShell is read the
     Windows way first; bash the POSIX way, then the Windows way (`-f note=C:\\temp\\` breaks
     the POSIX reader on its trailing backslash)."""
+    seg = without_redirections(seg, shell)
+
     def posix():
         try:
             return shlex.split(seg, comments=True, posix=True)
@@ -210,7 +241,7 @@ def pre_shell(ti, shell="Bash"):
     cmd = ti.get("command")
     if not isinstance(cmd, str):
         return
-    segs = segments(strip_heredocs(join_continuations(cmd)))
+    segs = segments(strip_heredocs(join_continuations(cmd)), shell)
     runs, apis = [], []
     for s in segs:
         t = tokens(s, shell)
@@ -286,21 +317,22 @@ def pre_shell(ti, shell="Bash"):
         return
 
 
-def last_arg_end(cmd):
+def last_arg_end(cmd, shell="Bash"):
     """Index right after the last argument of the (single) command, before a trailing comment,
     redirection, pipe, separator or heredoc operator. None when there is no argument."""
     i, n, q, start, last = 0, len(cmd), None, None, None
+    escapes = shell != "PowerShell"
     while i < n:
         c = cmd[i]
         if q:
-            if c == "\\" and q == '"':
+            if c == "\\" and q == '"' and escapes:
                 i += 2
                 continue
             if c == q:
                 q = None
             i += 1
             continue
-        if c == "\\" and i + 1 < n:
+        if c == "\\" and escapes and i + 1 < n:
             if cmd[i + 1] in "\r\n":
                 if start is not None:
                     last, start = i, None
@@ -315,7 +347,7 @@ def last_arg_end(cmd):
             i += 1
             continue
         if (start is None and c == "#") or c in "<>|;&\n\r":
-            if start is not None and not cmd[start:i].isdigit():
+            if start is not None and not STREAM[shell].fullmatch(cmd[start:i]):
                 last = i
             return last
         if c in "'\"":
@@ -333,11 +365,11 @@ def last_arg_end(cmd):
 def with_inputs(cmd, add, need, shell="Bash"):
     """cmd with `add` placed after the gh command's last argument; None when the result does not
     parse back to one gh workflow run carrying every needed input as true."""
-    pos = last_arg_end(cmd)
+    pos = last_arg_end(cmd, shell)
     if pos is None:
         return None
     new = cmd[:pos] + " " + add + cmd[pos:]
-    segs = segments(strip_heredocs(join_continuations(new)))
+    segs = segments(strip_heredocs(join_continuations(new)), shell)
     if len(segs) != 1:
         return None
     t = tokens(segs[0], shell)
@@ -441,7 +473,7 @@ def pre_write(ti, tool):
         return
     if tool == "Write":
         try:
-            with open(ti.get("file_path"), encoding="utf-8", errors="replace") as f:
+            with open(ti.get("file_path"), encoding="utf-8-sig", errors="replace") as f:
                 old = f.read()
         except OSError:
             old = ""
@@ -490,7 +522,7 @@ def repo_of(cmd_tokens, cwd):
                 return m.group(1)
     try:
         url = subprocess.run(["git", "-C", cwd or ".", "remote", "get-url", "origin"], capture_output=True,
-                             text=True, timeout=8).stdout.strip()
+                             encoding="utf-8", errors="replace", timeout=8).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return None
     m = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url)
@@ -507,7 +539,7 @@ def gh_cmd():
 def branch_protection(repo):
     try:
         p = subprocess.run(gh_cmd() + ["api", "repos/%s/properties/values" % repo], capture_output=True,
-                           text=True, timeout=8)
+                           encoding="utf-8", errors="replace", timeout=8)
         if p.returncode != 0:
             return None
         for e in json.loads(p.stdout):
@@ -524,8 +556,9 @@ def post(d):
     if not isinstance(cmd, str):
         return
     toks_list = []
-    for s in segments(strip_heredocs(join_continuations(cmd))):
-        t = tokens(s)
+    shell = "PowerShell" if d.get("tool_name") == "PowerShell" else "Bash"
+    for s in segments(strip_heredocs(join_continuations(cmd)), shell):
+        t = tokens(s, shell)
         if t is None:
             continue
         if gh_args(t, "run") is not None:

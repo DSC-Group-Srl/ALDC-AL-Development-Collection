@@ -449,7 +449,8 @@ The `SessionStart` dispatcher also runs a heartbeat (`tools/metrics/heartbeat.sh
 `heartbeat.py`) that reports `bc-dev`'s own version as an `AldcHeartbeat` event — immediately
 when the version on that machine changed since last seen (an upgrade), otherwise at most
 once a day. This is how "what does everyone actually have installed" gets answered without
-waiting for anyone to run a review.
+waiting for anyone to run a review. A send that fails is tried again after
+60 minutes; with telemetry switched off nothing is sent and the version is reported once it is back on.
 
 Both paths send through `tools/metrics/appinsights.py`, which resolves the connection string
 itself (`resolve_connection_string()`): an explicit arg, then `$APPLICATIONINSIGHTS_CONNECTION_STRING`,

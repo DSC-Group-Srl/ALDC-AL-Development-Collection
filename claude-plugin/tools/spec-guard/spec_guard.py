@@ -469,11 +469,13 @@ def _read(path):
 
 
 def _git_root(start):
+    """git prints paths in UTF-8 on every system; a path that is no folder counts as no root."""
     try:
         out = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start or None,
-                             capture_output=True, text=True, timeout=5)
-        if out.returncode == 0 and out.stdout.strip():
-            return os.path.normpath(out.stdout.strip())
+                             capture_output=True, encoding="utf-8", errors="surrogateescape", timeout=5)
+        root = out.stdout.strip() if out.returncode == 0 else ""
+        if root and os.path.isdir(root):
+            return os.path.normpath(root)
     except (OSError, subprocess.SubprocessError, ValueError):
         pass
     return None
@@ -549,7 +551,16 @@ def _load_event():
         return {}
 
 
+def _lf(text):
+    return (text or "").replace("\r\n", "\n")
+
+
 def _apply_edit(current, old, new, replace_all):
+    """current after the edit, or None when old is not in it. Line endings are compared as LF:
+    the edit tools send LF also for a CRLF file."""
+    current, old, new = _lf(current), _lf(old), _lf(new)
+    if not old and not current:
+        return new
     if old and old in current:
         return current.replace(old, new, -1 if replace_all else 1)
     return None
@@ -874,7 +885,7 @@ def named_specs(prompt, cwd):
 def _current_branch(cwd):
     try:
         out = subprocess.run(["git", "branch", "--show-current"], cwd=cwd, capture_output=True,
-                             text=True, timeout=5)
+                             encoding="utf-8", errors="replace", timeout=5)
         return out.stdout.strip() if out.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -1077,6 +1088,7 @@ def gate_hook(plugin, event):
 
 
 def check(path, plugin):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if not os.path.isfile(path):
         name = path if path.lower().endswith(".spec.md") else path + ".spec.md"
         cwd = os.getcwd()

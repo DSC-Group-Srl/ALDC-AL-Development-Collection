@@ -416,6 +416,18 @@ def self_test() -> int:
             else:
                 os.environ[k] = v
 
+    import shutil
+
+    import usage as usage_mod
+
+    home = tempfile.mkdtemp()
+    printed = usage_mod.run_script("appinsights.py", ["--print-envelope"],
+                                   dict(rec, project="Contabilit\u00e0 \u00c1"), home).stdout
+    shutil.rmtree(home, ignore_errors=True)
+    checks.append(("UTF-8 record on a cp1252 PC: the project name survives",
+                   json.loads(printed or b"{}").get("data", {}).get("baseData", {}).get("properties", {})
+                   .get("project") == "Contabilit\u00e0 \u00c1"))
+
     _CONNECTION_FILE = real_connection_file
     for name, passed in checks:
         print(f"  {'PASS' if passed else 'FAIL'}  {name}")
@@ -428,12 +440,14 @@ if __name__ == "__main__":
 
     if "--self-test" in sys.argv:
         sys.exit(self_test())
+    import usage
+
     if "--print-envelope" in sys.argv:
-        rec_in = json.load(sys.stdin)
+        rec_in = usage.read_payload()
         env_out = build_envelope(PHASE_EVENT_NAME, _props(rec_in), _measurements(rec_in),
                                   "IKEY-PLACEHOLDER", ts=rec_in.get("ts"),
                                   operation_id=rec_in.get("session"))
         print(json.dumps(env_out, indent=2))
         sys.exit(0)
     # Default: read one AldcPhase record on stdin and send it.
-    sys.exit(0 if send(json.load(sys.stdin), log=lambda m: print(m)) else 1)
+    sys.exit(0 if send(usage.read_payload(), log=lambda m: print(m)) else 1)

@@ -22,6 +22,14 @@
 # pinnedCommit for advanced/pinned use, but is no longer required — the defaults
 # below are enough to make BCQuality work with zero per-project setup.
 #
+# LOCK: the folder <home>.lock (mkdir is atomic) keeps two sessions from syncing at once. One
+# older than $BCQUALITY_LOCK_STALE_S (default 3600) was left by a sync that died: it is taken
+# over in place, by touching it, never by deleting it. The folder's mtime is the owner's
+# identity: the takeover first creates <home>.lock.takeover-<mtime>-<hour>, which only one
+# session can do, then checks the mtime again; and a sync removes the lock only while it still
+# has the mtime it started with, so a late one cannot free its successor's lock.
+# precondition_hook.ps1 follows the same protocol.
+#
 # Run on SessionStart by tools/hooks/sessionstart.sh (hooks/hooks.json).
 # Emits the Copilot hook output contract on stdout:
 #   {"hookSpecificOutput":{"hookEventName":"<Event>","additionalContext":"<text>"}}
@@ -145,16 +153,34 @@ if [ ! -f "app.json" ] && ! find . -maxdepth 2 -iname "app.json" -print -quit 2>
   emit() { :; }
 fi
 
-acquire_lock() { mkdir "$lockdir" 2>/dev/null; }
+mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null; }
+
+lock_stale_s="${BCQUALITY_LOCK_STALE_S:-3600}"
+
+acquire_lock() {
+  local seen now claim taken=1
+  mkdir "$lockdir" 2>/dev/null && return 0
+  seen="$(mtime "$lockdir")" || return 1
+  now="$(date +%s)"
+  [ $(( now - seen )) -gt "$lock_stale_s" ] || return 1
+  claim="${lockdir}.takeover-${seen}-$(( now / 3600 ))"
+  mkdir "$claim" 2>/dev/null || return 1
+  if [ "$(mtime "$lockdir")" = "$seen" ] && touch -c "$lockdir" 2>/dev/null; then taken=0; fi
+  rmdir "$claim" 2>/dev/null || true
+  return "$taken"
+}
 
 # Writes a standalone sync script (paths baked in) and backgrounds it fully
 # detached — `( cmd & )` exiting its subshell immediately reparents the child so
 # it outlives this hook process, with no dependency on nohup/setsid being present.
 spawn_background_sync() {
+  local lock_id
+  lock_id="$(mtime "$lockdir" || true)"
   cat > "$syncscript" <<EOF
 #!/usr/bin/env bash
 set -eu
-trap 'rmdir "$lockdir" 2>/dev/null || true' EXIT
+mtime() { stat -c %Y "\$1" 2>/dev/null || stat -f %m "\$1" 2>/dev/null; }
+trap '[ "\$(mtime "$lockdir")" != "$lock_id" ] || rmdir "$lockdir" 2>/dev/null || true' EXIT
 date +%s > "$stamp" 2>/dev/null || true
 mkdir -p "$home"
 if [ ! -d "$home/.git" ]; then

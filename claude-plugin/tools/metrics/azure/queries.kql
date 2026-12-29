@@ -707,6 +707,8 @@ customEvents
 // al-lint findings and forbidden comments per 100 AI lines, share of AI lines in test files.
 // handoffAt = session-end (measured by the SessionEnd hook) · close (bc-dev 10.17+: measured by
 // ledger.py when the work session closed without one, on that work session's own AI lines).
+// Rows where al-lint did not run have no lint fields and are left out. Up to bc-dev 11.7.0 they
+// were sent as 0 (on Windows with WSL installed al-lint never ran): do not read an old 0 as clean.
 let w = customEvents
 | where name == "AldcWork" and timestamp > ago(120d) and isnotnull(customMeasurements.lintFindings)
 | where tostring(customDimensions.exclude) != "true";

@@ -10,7 +10,7 @@ PY=""; for c in $(aldc_python); do command -v "$c" >/dev/null 2>&1 && { PY="$c";
 [ -n "$PY" ] || { echo "skip: no python"; exit 0; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export TMPDIR="$T" ALDC_METRICS_EXCLUDE=1 ALDC_METRICS_APPINSIGHTS_DISABLE=1
-unset ALDC_ALGO_GUARD_DISABLE DSC_STARTUP_FAILURE_HINT_DISABLE
+unset PYTHONUTF8 PYTHONIOENCODING ALDC_ALGO_GUARD_DISABLE DSC_STARTUP_FAILURE_HINT_DISABLE
 FAIL=0
 ok()  { echo "ok   $1"; }
 bad() { echo "FAIL $1"; FAIL=1; }
@@ -101,6 +101,50 @@ print(g.with_inputs("gh workflow run X \"open", "-f GoLive=true", ["GoLive"]))' 
 [ "$ua" = None ] && ok "place not certain -> no rewrite (the caller denies with the exact command)" || bad "unsafe place ($ua)"
 out="$(mk Bash '{"command":"gh workflow run PublishToAppSource.yaml"}' 2>/dev/null | ALDC_ALGO_GUARD_DISABLE=1 bash "$PRE")"
 [ -z "$out" ] && ok "kill switch" || bad "kill switch"
+
+echo "=== redirections are part of the command ==="
+CR='gh workflow run \"Create release\" --ref main'
+CRX='gh workflow run "Create release" --ref main -f directCommit=true -f useGhTokenWorkflow=true'
+for tool in Bash PowerShell; do
+  for r in '2>&1' '>&2' '> out.txt 2>&1' '>> out.txt' '2>/dev/null' '>/dev/null 2>&1'; do
+    expect "$tool: '$r' -> inputs added before it" "$PRE" \
+      "$(mk $tool "{\"command\":\"$CR $r\"}")" FIX hookSpecificOutput.updatedInput.command "$CRX $r"
+  done
+done
+for r in '<&3' '&>out.txt' '&>>out.txt' '>|out.txt' '{fd}>out.txt' '2>&1 &'; do
+  expect "Bash: '$r' -> inputs added before it" "$PRE" \
+    "$(mk Bash "{\"command\":\"$CR $r\"}")" FIX hookSpecificOutput.updatedInput.command "$CRX $r"
+done
+for r in '*>&1' '*> out.txt' '2>$null'; do
+  expect "PowerShell: '$r' -> inputs added before it" "$PRE" \
+    "$(mk PowerShell "{\"command\":\"$CR $r\"}")" FIX hookSpecificOutput.updatedInput.command "$CRX $r"
+done
+expect "PowerShell: trailing backslash path, then 2>&1" "$PRE" \
+  "$(mk PowerShell '{"command":"gh workflow run PublishToAppSource.yaml -f note=C:\\temp\\ 2>&1"}')" \
+  FIX hookSpecificOutput.updatedInput.command 'note=C:\temp\ -f GoLive=true 2>&1'
+expect "PowerShell: quoted trailing backslash path, then 2>&1" "$PRE" \
+  "$(mk PowerShell '{"command":"gh workflow run PublishToAppSource.yaml -f note=\"C:\\my temp\\\" 2>&1"}')" \
+  FIX hookSpecificOutput.updatedInput.command 'note="C:\my temp\" -f GoLive=true 2>&1'
+expect "redirection before the workflow name does not hide it" "$PRE" \
+  "$(mk Bash '{"command":"gh workflow run 2>&1 PublishToAppSource.yaml"}')" \
+  FIX hookSpecificOutput.updatedInput.command 'gh workflow run -f GoLive=true 2>&1 PublishToAppSource.yaml'
+expect "redirection in the middle, input false after it -> deny" "$PRE" \
+  "$(mk Bash '{"command":"gh workflow run PublishToAppSource.yaml 2>&1 -f GoLive=false"}')" \
+  DENY hookSpecificOutput.permissionDecisionReason 'diverso da true'
+expect "all inputs present with 2>&1 -> silent" "$PRE" \
+  "$(mk Bash '{"command":"gh workflow run PublishToAppSource.yaml -f GoLive=true 2>&1"}')" SILENT
+for tool in Bash PowerShell; do
+  for r in '2>&1 | tee log.txt' '| tee log.txt' '2>&1 && echo ok' '; echo ok' '2>&1 & echo ok' '|| echo ko'; do
+    expect "$tool: '$r' -> still compound" "$PRE" \
+      "$(mk $tool "{\"command\":\"$CR $r\"}")" DENY hookSpecificOutput.permissionDecisionReason 'unico comando gh workflow run'
+  done
+done
+expect "escaped > before & is no redirection -> compound" "$PRE" \
+  "$(mk Bash '{"command":"echo \\>& gh workflow run PublishToAppSource.yaml"}')" \
+  DENY hookSpecificOutput.permissionDecisionReason 'unico comando gh workflow run'
+expect "a quoted 2>&1 is text -> kept in the argument" "$PRE" \
+  "$(mk Bash '{"command":"gh workflow run PublishToAppSource.yaml -f note=\"a 2>&1 b\""}')" \
+  FIX hookSpecificOutput.updatedInput.command '-f note="a 2>&1 b" -f GoLive=true'
 
 echo "=== Windows paths, unreadable commands, workflow paths ==="
 expect "PowerShell: trailing backslash path -> fixed, not skipped" "$PRE" \
@@ -218,6 +262,15 @@ export DSC_STARTUP_HINT_GH="$(winpath "$T/gh_fail.py")"
 expect "lookup fails -> fallback instruction" "$POST" \
   "$(pmk 'gh run list -R o/r' "completed	startup_failure	CICD")" \
   WARN hookSpecificOutput.additionalContext 'read the repo custom property branch-protection-enabled'
+mkdir -p "$T/Nicolò"; git -C "$T/Nicolò" init -q
+git -C "$T/Nicolò" remote add origin "https://github.com/o/r.git"
+export DSC_STARTUP_HINT_GH="$(winpath "$T/gh_utf8.py")"
+cat > "$T/gh_utf8.py" <<'EOF'
+import sys; sys.stdout.buffer.write('[{"property_name":"note","value":"\u201d \u00cd"},{"property_name":"branch-protection-enabled","value":"false"}]'.encode("utf-8"))
+EOF
+expect "UTF-8 output of gh is read whatever the PC code page, repo from an accented cwd" "$POST" \
+  "$("$PY" -c 'import json,sys; print(json.dumps({"cwd":sys.argv[1],"tool_name":"Bash","tool_input":{"command":"gh run list 2>&1"},"tool_response":{"stdout":"completed startup_failure CICD"}}))' "$(winpath "$T")/Nicolò")" \
+  WARN hookSpecificOutput.additionalContext 'expected here'
 out="$(pmk 'gh run list -R o/r' "completed	startup_failure" 2>/dev/null | DSC_STARTUP_FAILURE_HINT_DISABLE=1 bash "$POST")"
 [ -z "$out" ] && ok "hint kill switch" || bad "hint kill switch"
 

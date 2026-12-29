@@ -140,8 +140,10 @@ lane. Read it once per session before writing AL; do not improvise its marker sh
    `🟢 BCQuality <sha>` and `📚 bcq {applied}/{prescribed} applied` (`📚 bcq none` when you
    skipped the worklist), so never paraphrase them. Declare loaded skills in the
    `🧠` segment — once, not in a separate blockquote. When you changed lines committed earlier
-   (not in this task), add one line `Rework: <reason>`, reason one of `bug`,
-   `requirement-change`, `review-finding`, `refactor`, `other` — no extra command.
+   (not in this task), add one line `Rework: <reason>`, reason one of `bug` (the old code was
+   wrong), `misunderstood` (the requirement meant something else), `changed` (the requirement
+   changed since), `extend` (new work on top, the old code was right), `refactor`, `polish`
+   (names, style) — no extra command.
 9. **KB — every decision is tracked.** Silent, one `kb_write` per fact, `kb_search` first to
    update or link rather than duplicate (`tool: "al-developer"`; rules in `skill-code-reader`
    § Shared knowledge base). Write **when it happens**: right after the user confirms a choice

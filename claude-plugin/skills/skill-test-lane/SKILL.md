@@ -24,8 +24,8 @@ python "$L" configs <test-project-dir>      # e.g. app-test
 - An OnPrem (Docker) configuration carries `reachable`; an unreachable one is not usable (its
   container does not exist or is stopped).
 - Every configuration carries `lock` — same shape as `status`: `{"locked": false}`, or
-  `locked: true` with `holder` (pid/session/host/since), `ageS` and `stale` (older than 30 min,
-  recovered on the next `acquire`). A held lock is not a reason to skip tests: `acquire --wait`
+  `locked: true` with `holder` (pid/session/host/`acquiredAt`), `ageS` (seconds since its last
+  sign of life) and `stale` (over 30 min, recovered on the next `acquire`). A held lock is not a reason to skip tests: `acquire --wait`
   queues behind it. Show it next to the name so the user picks knowing.
 - **No usable configuration** → offer, in this order: (1) **create one with the repo's AL-Go
   script** when `devEnv.suggest` is true (`bc-dev:skill-al-go-devenv` — one UAC click, ~20–40 min
@@ -42,20 +42,35 @@ python "$L" configs <test-project-dir>      # e.g. app-test
 
 ```bash
 python "$L" prepare <test-project-dir> "<config name>"   # -> scratch, envKey
-python "$L" acquire <envKey> --wait 900                  # blocks while another run holds it
-python "$L" publish <scratch> <base-app .app>            # dependency order: base app first
+python "$L" acquire <envKey> --wait 900                  # blocks while another run holds it -> token
+python "$L" publish <scratch> <base-app .app> --token <token>   # dependency order: base app first
                                                           # (missing DSC dependencies before it, see below)
-python "$L" publish <scratch> <test-app .app>
-python "$L" run     <scratch> <codeunit-id> [<id> ...]   # the wave's test codeunits
-python "$L" release <envKey>                              # ALWAYS — also after any failure
+python "$L" publish <scratch> <test-app .app> --token <token>
+python "$L" run     <scratch> <codeunit-id> [<id> ...] --token <token>   # the wave's test codeunits
+python "$L" release <envKey> --token <token>              # ALWAYS after an acquire that got the lane
 ```
+
+- **`token` says the lane is yours.** Copy it from the `acquire` output into every later command
+  (shell variables do not survive between Bash calls). Without `--token` the lane recognises you
+  by your Claude session, so a plain `release <envKey>` still works, until a second agent of the
+  same session asks for the same lane: from then on only the token counts (`token-needed`).
+- **An `acquire` that answered `acquired: false` has nothing to release.** The lock belongs to
+  somebody else, and `release` refuses it (`released: false`, `not-owner`, with `holder`).
 
 - **Build first, publish the fresh `.app`.** Compile both projects (all analyzers on) into the
   output folder you then publish from; never publish a stale `.app` from the project folder.
 - **Release is not optional.** If anything between acquire and release fails, release anyway,
-  then report. A dead holder is recovered automatically after 30 minutes (`--stale`).
+  then report. A dead holder is recovered automatically after 30 minutes without a sign of life
+  (`acquire --stale <seconds>`). `publish` and `run` give that sign every minute while they work,
+  however long a codeunit takes. Other long work under the lock (a rebuild, a screenshot
+  capture) → `python "$L" refresh <envKey> --token <token>` at least every 20 minutes.
+- **`release --force` is a human decision.** It frees a lock that is not yours and can ruin the
+  other run: only when the user, told who holds it, says so.
 - `acquire` returning `acquired: false` after the wait → report who holds it (`holder`) and
   stop; do not force it (`status <envKey>` shows the holder at any time).
+- `lane-not-held` from `publish`/`run` → nothing was executed: the lane is another run's, or your
+  lock is gone. Follow `hint`: `acquire`, then repeat the cycle from the first publish.
+  `laneLost: true` → the lock was taken away half way: the result is not valid, same remedy.
 
 ### Scratch version — bump the revision, never the build
 
@@ -112,7 +127,7 @@ need. Publish them, then go on with the cycle. (Before 9.1 an agent came back th
    3. **Its latest GitHub release** (`gh release download <tag> -R DSC-Group-Srl/<repo> -D <scratch>`),
       when that version satisfies the minimum in `app.json` and the app compiles against it.
 3. **Publish in dependency order, under the lock you already hold**, with the same command:
-   `python "$L" publish <scratch> <dependency .app>` — dependencies first, a test library after
+   `python "$L" publish <scratch> <dependency .app> --token <token>` — dependencies first, a test library after
    the app it tests, then the base app and the test app as in the cycle above.
 4. **Read the result as "is it there now?"** `published` / `already-current` → yes.
    `version-below-installed` → a newer one is installed: it is there, do **not** bump a
@@ -135,6 +150,7 @@ report the exact command so the user can allow it; don't route around it).
 | result | meaning | action |
 |---|---|---|
 | `published` | ok | continue |
+| `lane-not-held` | the lane belongs to another run, or your lock is gone; nothing was published | `acquire`, then the cycle again from the first publish (§2) |
 | `already-current` | this exact package is already there | continue (not an error) |
 | `version-below-installed` | a higher version (`blockingVersion`) is installed | set both `app.json` to `nextScratchVersion`, rebuild, publish again (§2 Scratch version) |
 | `version-already-uploaded` | a different `.app` with this App ID + version was uploaded before | same: `nextScratchVersion`, rebuild, publish again |

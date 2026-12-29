@@ -3,7 +3,9 @@
 this run is an upgrade from a previously-seen version.
 
 Called by heartbeat.sh on SessionStart, which does the throttling and upgrade detection
-(reading and writing the stamp files) and passes the result in as arguments. This script only
+(reading and writing the stamp files) and passes the result in as arguments. The exit code is 0
+only when the event was accepted: heartbeat.sh stamps the version as reported on that, and tries
+again later otherwise (no connection string, network unreachable). This script only
 shapes and sends the event — kept separate from parse_subagent.py because a heartbeat is not
 a phase result: no BCQuality accounting, no review, sometimes no AL project even open. It
 exists purely to answer "what version of bc-dev is actually running out there", which does
@@ -55,13 +57,9 @@ def main() -> int:
         return 0  # nothing worth reporting
 
     props = build_properties(args.version, args.previous_version, args.cwd)
-    # Fire-and-forget: heartbeat.sh already decided this attempt is due, and a failed send
-    # here (no connection string configured, network unreachable) is not an error condition
-    # for the hook — there is nothing local to fall back to for a heartbeat, unlike a phase
-    # record, which always has its JSONL lanes regardless of this outcome.
-    appinsights.send_event(EVENT_NAME, props, {}, operation_id=uuid.uuid4().hex[:8],
-                            log=lambda _m: None)
-    return 0
+    sent = appinsights.send_event(EVENT_NAME, props, {}, operation_id=uuid.uuid4().hex[:8],
+                                  log=lambda _m: None)
+    return 0 if sent else 1
 
 
 def self_test() -> int:
@@ -86,6 +84,16 @@ def self_test() -> int:
          "/" not in build_properties("5.2", "", "/deep/path/CustomerProj")["project"]),
         ("appinsights.send_event reachable", hasattr(appinsights, "send_event")),
     ]
+    real, argv = appinsights.send_event, sys.argv
+    sys.argv = ["heartbeat.py", "--version", "5.2"]
+    try:
+        appinsights.send_event = lambda *_a, **_k: True
+        sent = main()
+        appinsights.send_event = lambda *_a, **_k: False
+        failed = main()
+    finally:
+        appinsights.send_event, sys.argv = real, argv
+    checks.append(("exit code says whether the event was sent", sent == 0 and failed == 1))
     for name, passed in checks:
         print(f"  {'PASS' if passed else 'FAIL'}  {name}")
         ok = ok and bool(passed)

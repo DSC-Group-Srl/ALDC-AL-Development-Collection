@@ -191,7 +191,8 @@ REASON_ALIASES = {"misunderstanding": "misunderstood", "misunderstand": "misunde
                   "new-requirement": "changed", "extension": "extend", "extended": "extend",
                   "feature": "extend", "enhancement": "extend", "refactoring": "refactor",
                   "cleanup": "refactor", "style": "polish", "naming": "polish", "rename": "polish",
-                  "cosmetic": "polish"}
+                  "cosmetic": "polish", "requirement-change": "changed", "review-finding": "bug",
+                  "other": "unknown"}
 WAVE_VERDICTS = {"APPROVED", "APPROVED_WITH_RECOMMENDATIONS", "NEEDS_REVISION", "FAILED",
                  "NOT_REVIEWED", "OTHER"}
 VERDICT_ALIASES = {"PASS": "APPROVED", "LGTM": "APPROVED", "OK": "APPROVED",
@@ -279,7 +280,7 @@ def plugin_version() -> str:
 def _git(args: list[str], cwd: str, timeout: int = 20) -> str | None:
     """stdout of a git command, or None when it fails (bad ref, not a repo, no git)."""
     try:
-        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True,
+        r = subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=cwd, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -1134,6 +1135,17 @@ class _Lock:
         return False
 
 
+def save_last_run(metrics_dir: str, session: str, run: dict) -> None:
+    """The finished run of one session, one file per session: session_end.py joins it onto that
+    session's total (tokens per changed line) and removes it. Written whole or not at all, because
+    another session's end may be reading the folder. It stays on this machine."""
+    p = os.path.join(metrics_dir, f"last-run-{session}.json")
+    tmp = f"{p}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(run, fh)
+    os.replace(tmp, p)
+
+
 def main(argv: list[str]) -> int:
     if not argv or argv[0] == "--self-test":
         return self_test() if argv else 0
@@ -1277,10 +1289,9 @@ def main(argv: list[str]) -> int:
         if event != "AldcAlive":  # heartbeats are for the live view, not the history file
             with open(out, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps(rec, sort_keys=True) + "\n")
-        if event == "AldcRun":
-            # session_end.py joins this onto the session total: tokens per changed AL line.
-            with open(os.path.join(os.path.dirname(out), "last-run.json"), "w", encoding="utf-8") as fh:
-                json.dump({"ts": rec["ts"], "measurements": meas, "props": props}, fh)
+        if event == "AldcRun" and full_session:
+            save_last_run(os.path.dirname(out), full_session,
+                          {"ts": rec["ts"], "session": full_session, "measurements": meas, "props": props})
         import appinsights
 
         appinsights.send_event(event, props, meas, ts=rec["ts"],
@@ -1599,7 +1610,7 @@ def _self_test_numstat() -> list[tuple[str, bool]]:
         os.remove(os.path.join(d, "app/src/Gone.Codeunit.al"))
         os.remove(os.path.join(d, "app/src/Moved.Enum.al"))
         w("app/src/Enums/Moved.Enum.al", moved + "    value(3; D) { }\n}\n")
-        w("app/src/Ext.TableExt.al", '// header\n/* block\n   comment */\nnamespace Dsc.Credit;\n\n'
+        w("app/src/Quantit\u00e0.TableExt.al", '// header\n/* block\n   comment */\nnamespace Dsc.Credit;\n\n'
           'tableextension 50101 "Cust" extends Customer\n{\n}\n')
         w("app/src/Api.Page.al", 'page 50120 "Credit API"\n{\n    PageType = API;\n}\n')
         w("test/src/T.Codeunit.al", 'codeunit 50200 "T"\n{\n    Subtype = Test;\n}\n')
@@ -1874,6 +1885,8 @@ def _self_test_task_and_rework(cwd: str) -> list[tuple[str, bool]]:
                     "writer=main", "aiWritten=true", "aiLines=2", "issueNo=4821"])
         junk = last(["AldcRework", "stage=reason", "reason=the-spec-said-otherwise", "ageDays=9"])
         det = last(["AldcRework", "stage=detected", "ageDays=9", "aiWritten=maybe"])
+        old = [last(["AldcRework", "stage=reason", f"reason={r}"])["props"]
+               for r in ("requirement-change", "review-finding", "other")]
     finally:
         for k, v in backup.items():
             if v is None:
@@ -1894,6 +1907,9 @@ def _self_test_task_and_rework(cwd: str) -> list[tuple[str, bool]]:
          and syn["measurements"].get("aiLines") == 2.0 and syn["props"].get("issueNo") == "4821"),
         ("rework: an unknown reason is sent as unknown, flagged",
          junk["props"].get("reason") == "unknown" and junk["props"].get("reasonFallback") == "true"),
+        ("rework: the words the agent files listed up to 11.7",
+         [p.get("reason") for p in old] == ["changed", "bug", "unknown"]
+         and not any("reasonFallback" in p for p in old)),
         ("rework: detected rows get no reason, aiWritten outside the enum dropped",
          "reason" not in det["props"] and "aiWritten" not in det["props"]),
     ]

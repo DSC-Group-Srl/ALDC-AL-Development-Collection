@@ -596,7 +596,8 @@ to hide). **No credentials**, ever.
 - **PTE**: the test environment from `.vscode/launch.json`; customer data will appear, so the
   review decides what to mask.
 - When the environment is the **shared test environment**, take the test-lane lock around the
-  capture (`bc-dev:skill-test-lane` §2: `acquire --wait`, then `release`, always).
+  capture (`bc-dev:skill-test-lane` §2: `acquire --wait`, then `release`, always). A capture
+  longer than 20 minutes needs `refresh` in between (same §2), or the lock counts as abandoned.
 - The version published there must be the version being documented: screenshots of an older
   build are wrong.
 

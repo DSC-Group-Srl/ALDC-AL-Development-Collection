@@ -46,7 +46,8 @@ ENV.update({"SPEC_GUARD_NO_METRICS": "1", "ALDC_METRICS_EXCLUDE": "1", "HOOK_EVE
             "ALDC_METRICS_APPINSIGHTS_DISABLE": "1", "BLZ_ASSUME_DOTNET_WS": "1",
             "SPEC_GUARD_STATE_DIR": STATE, "PYTHONDONTWRITEBYTECODE": "1"})
 for k in ("ALDC_SPEC_GUARD_DISABLE", "BLZ_SPEC_GUARD_DISABLE", "ALDC_ISSUE_RUN_GUARD_DISABLE",
-          "SPEC_GUARD_ASSUME_WS", "ALDC_ASSUME_AL_WS", "SPEC_GUARD_TEST_CRASH"):
+          "SPEC_GUARD_ASSUME_WS", "ALDC_ASSUME_AL_WS", "SPEC_GUARD_TEST_CRASH",
+          "PYTHONUTF8", "PYTHONIOENCODING"):
     ENV.pop(k, None)
 
 FAILS = []
@@ -693,7 +694,7 @@ def test_templates_clean():
     hits = []
     for f in files:
         out = subprocess.run([sys.executable, os.path.join(HERE, "spec_guard.py"), "check", f, "--plugin", PLUGIN],
-                             capture_output=True, text=True, env=ENV).stdout
+                             capture_output=True, text=True, encoding="utf-8", env=ENV).stdout
         hits += [f"{os.path.basename(f)}: {l}" for l in out.splitlines() if l.startswith("deferral-wording")]
     check(f"templates: zero deferral hits over {len(files)} templates and spec-create skeleton", not hits and files,
           "; ".join(hits))
@@ -819,10 +820,70 @@ def test_fixtures():
     shutil.rmtree(repo, ignore_errors=True)
 
 
+def write_crlf(path, text):
+    with open(path, "w", encoding="utf-8", newline="\r\n") as h:
+        h.write(text)
+
+
+def test_accented_paths():
+    if not GIT:
+        return
+    q = {"question": "Così va bene?", "header": "H", "options": [], "multiSelect": False}
+    repo = new_repo("specguard-Nicolò-")
+    tag = os.path.basename(repo).rsplit("-", 1)[-1]
+    sub = os.path.join(repo, "requirements")
+    out = py("answers", ask_payload(sub, [q], {q["question"]: "Sì"}), sub)
+    recs = read_answers(repo)
+    check("accents: answer recorded at the git root of a repo under an accented folder",
+          "A-1" in out and len(recs) == 1 and recs[0]["answer"] == "Sì", out)
+    made = glob.glob(os.path.join(tempfile.gettempdir(), "specguard-*" + tag))
+    check("accents: no second folder with a wrongly decoded name", len(made) == 1, ascii(made))
+    subprocess.run([GIT, "checkout", "-q", "-b", "feature/così"], cwd=repo, env=ENV)
+    open_q = "| Q-01 | Retention → days? | Storage | | |\n"
+    put_spec(repo, spec_text(questions=open_q, branch="feature/così"), req="0051-x")
+    put_spec(repo, spec_text(questions=open_q, branch="feature/other"), req="0052-y")
+    out = py("gate", task_payload(repo, CONDUCTOR, "Run the plan"), repo)
+    check("accents: the spec of an accented branch is picked", is_deny(out) and "0051-x" in out, out)
+    done = subprocess.run([sys.executable, os.path.join(HERE, "spec_guard.py"), "check", "0051-x", "--plugin", PLUGIN],
+                          capture_output=True, env=ENV, cwd=repo)
+    text = done.stdout.decode("utf-8", errors="replace")
+    check("check: a question outside the PC code page is printed, exit 1",
+          done.returncode == 1 and "Q-01" in text, f"rc={done.returncode} {ascii(text)}")
+    for d in made:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def test_line_endings():
+    repo = new_repo()
+    base = spec_text(body="Export runs nightly.\nRetries are three.\n")
+    old = "Export runs nightly.\nRetries are three."
+    new = "Export runs nightly.\nRetries are out of scope."
+    multi = write_payload(repo, spec_path(repo), "", "MultiEdit")
+    multi["tool_input"]["edits"] = [{"old_string": "## 3. Design\n\nExport", "new_string": "## 3. Design\n\nThe export"},
+                                    {"old_string": "nightly.\nRetries are three.", "new_string": "nightly.\nRetries are TBD."}]
+    sp = put_spec(repo, base)
+    write_crlf(sp, base)
+    out = py("write", edit_payload(repo, sp, old, new), repo)
+    check("write: CRLF spec, multi-line LF old_string -> checked", "out of scope" in out, out)
+    out = py("write", multi, repo)
+    check("write: CRLF spec, MultiEdit with multi-line LF old_string -> checked", "'TBD'" in out, out)
+    out = py("write", edit_payload(repo, sp, old, old + "\nPlain."), repo)
+    check("write: CRLF spec, clean edit adds no deferral warning", "deferral" not in out, out)
+    put_spec(repo, base)
+    out = py("write", edit_payload(repo, sp, old.replace("\n", "\r\n"), new.replace("\n", "\r\n")), repo)
+    check("write: LF spec, CRLF old_string -> checked", "out of scope" in out, out)
+    os.remove(sp)
+    out = py("write", edit_payload(repo, sp, "", new), repo)
+    check("write: new spec created by an Edit with an empty old_string -> checked", "out of scope" in out, out)
+    shutil.rmtree(repo, ignore_errors=True)
+
+
 def main():
     print(f"spec guard self-test ({PLUGIN})")
     test_answers()
     test_write()
+    test_accented_paths()
+    test_line_endings()
     test_forged_answers()
     test_write_check_fast_path()
     test_gate()

@@ -280,22 +280,6 @@ def summarize(path: str, max_lines: int = 200_000, skip_lines: int = 0,
     return out
 
 
-def first_timestamp(path: str) -> str:
-    """ISO timestamp of the first timestamped line of a transcript, '' if unknown."""
-    try:
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                try:
-                    t = json.loads(line).get("timestamp")
-                except ValueError:
-                    continue
-                if t:
-                    return str(t)
-    except OSError:
-        pass
-    return ""
-
-
 def flatten(u: dict, prefix: str = "") -> dict[str, float]:
     """Numeric leaves as App Insights measurements: tokens.output -> tokensOutput."""
     out: dict[str, float] = {}
@@ -419,6 +403,70 @@ def project_name(cwd: str) -> str:
     if base.lower() in GENERIC_DIRS:
         base = os.path.basename(os.path.dirname(p)) or base
     return clean_name(base) or "unknown"
+
+
+def read_payload() -> dict:
+    """The JSON object on stdin, {} when there is none. Claude Code writes UTF-8; `sys.stdin` would
+    decode it with the PC code page and break every accented path and every symbol."""
+    import sys
+
+    try:
+        d = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", errors="replace") or "{}")
+    except (ValueError, OSError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def run_script(name: str, args: list[str], payload: dict, home: str):
+    """Self-test helper: run a script of this folder as Claude Code does, the hook JSON as UTF-8
+    bytes on stdin, on a machine whose code page is cp1252 (PYTHONUTF8 unset). `home` holds every
+    file it writes; nothing is sent."""
+    import os
+    import subprocess
+    import sys
+
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONUTF8"}
+    env.update({"PYTHONIOENCODING": "cp1252", "HOME": home, "USERPROFILE": home,
+                "CLAUDE_PLUGIN_DATA": os.path.join(home, "plug"),
+                "ALDC_LIVE_DIR": os.path.join(home, "live"),
+                "ALDC_LEDGER_DIR": os.path.join(home, "ledger"),
+                "ALDC_REWORK_DIR": os.path.join(home, "rework"),
+                "ALDC_METRICS_EXCLUDE": "1", "ALDC_METRICS_APPINSIGHTS_DISABLE": "1"})
+    here = os.path.dirname(os.path.abspath(__file__))
+    return subprocess.run([sys.executable, os.path.join(here, name), *args], env=env,
+                          input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                          capture_output=True, timeout=60)
+
+
+def accented_project(home: str) -> str:
+    """Self-test helper: a project folder whose path has bytes cp1252 cannot decode."""
+    import os
+
+    cwd = os.path.join(home, "Contabilit\u00e0 \u00c1")
+    os.makedirs(cwd)
+    with open(os.path.join(cwd, "app.json"), "w", encoding="utf-8") as fh:
+        json.dump({"id": "11111111-1111-4111-8111-111111111111", "name": "Contabilita"}, fh)
+    with open(os.path.join(cwd, "Contabilita.sln"), "w", encoding="utf-8") as fh:
+        fh.write("")
+    return cwd
+
+
+def _self_test_sources() -> list[tuple[str, bool]]:
+    """No script here decodes a child's output with the PC code page."""
+    import ast
+    import glob
+    import os
+
+    bad = []
+    for p in glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "*.py")):
+        with open(p, encoding="utf-8-sig") as fh:
+            tree = ast.parse(fh.read())
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Call) and getattr(getattr(n.func, "value", None), "id", "") == "subprocess":
+                kw = {k.arg for k in n.keywords}
+                if "text" in kw and not {"encoding", "errors"} <= kw:
+                    bad.append(f"{os.path.basename(p)}:{n.lineno}")
+    return [("every subprocess text output is decoded as UTF-8 " + " ".join(bad), not bad)]
 
 
 def _write_lines(rows: list[dict]) -> str:
@@ -566,7 +614,7 @@ def self_test() -> int:
 
     shutil.rmtree(root, ignore_errors=True)
     ok = True
-    checks += _self_test_segments() + _self_test_pending()
+    checks += _self_test_segments() + _self_test_pending() + _self_test_sources()
     for name, passed in checks:
         print(f"  {'PASS' if passed else 'FAIL'}  {name}")
         ok = ok and bool(passed)

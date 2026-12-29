@@ -50,7 +50,8 @@ AI's own lines: al-lint findings with their BCQuality rule and forbidden comment
 the AldcWork of the last work session (lintFindings, lintMajor, commentHits, lintRules,
 handoffAt=session-end). A work session that closes any other way (a gap of 24 hours, the
 transcript abandoned, no SessionEnd) gets the same measure when the scan sends it, on the AI
-lines written in that work session, as the files are on disk then (handoffAt=close).
+lines written in that work session, as the files are on disk then (handoffAt=close). When al-lint
+or the comment guard could not run, its fields are absent: 0 always means checked and clean.
 
 Every event carries `schema` (EVENT_SCHEMA) and, when known, the Issue the work belongs to
 (`issueNo`, `issueSource`): the session's own link, the spec of its conductor run, the spec of
@@ -454,7 +455,7 @@ def _git(repo: str, *args: str, timeout: float = 120.0) -> str:
     import subprocess
 
     try:
-        r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True,
+        r = subprocess.run(["git", "-c", "core.quotepath=off", "-C", repo, *args], capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -603,16 +604,62 @@ def closing_handoff(rec: dict, seg: dict) -> dict | None:
     return out
 
 
+def git_bash() -> str:
+    """The bash to run al-lint with, "" when there is none. On Windows a bare "bash" is
+    System32\\bash.exe (the WSL launcher), whatever PATH says, so this looks for Git's in the
+    order of tools/environment/run-bash.cmd: CLAUDE_CODE_GIT_BASH_PATH, the install folders, next
+    to git.exe on PATH, then another bash.exe on PATH outside the Windows folder."""
+    if os.name != "nt":
+        return "bash"
+    env = os.environ.get
+    found = [env("CLAUDE_CODE_GIT_BASH_PATH", "")]
+    for var, sub in (("ProgramFiles", ""), ("ProgramW6432", ""), ("LOCALAPPDATA", "Programs"),
+                     ("ProgramFiles(x86)", "")):
+        if env(var):
+            found.append(os.path.join(env(var, ""), sub, "Git", "bin", "bash.exe"))
+    dirs = [d.strip('"') for d in env("PATH", "").split(os.pathsep) if d.strip('"')]
+    for d in dirs:
+        if os.path.isfile(os.path.join(d, "git.exe")):
+            found += [os.path.normpath(os.path.join(d, "..", "bin", "bash.exe")), os.path.join(d, "bash.exe")]
+    windows = os.path.normcase(env("SystemRoot", "C:\\Windows"))
+    found += [os.path.join(d, "bash.exe") for d in dirs
+              if not os.path.normcase(d).startswith(windows) and "windowsapps" not in d.lower()]
+    return next((p for p in found if p and os.path.isfile(p)), "")
+
+
+def run_lint(repo: str, rels: list[str]) -> list[dict] | None:
+    """The rules al-lint found broken in these files, None when it did not run (no bash, no
+    Node.js, a crash, a timeout)."""
+    import subprocess
+
+    bash = git_bash()
+    if not bash:
+        return None
+    here = os.path.dirname(os.path.abspath(__file__))
+    lint = os.path.abspath(os.path.join(here, "..", "al-lint", "al-lint.sh")).replace("\\", "/")
+    try:
+        res = subprocess.run([bash, lint, *rels, "--root", repo, "--format", "json", "--examples", "2000"],
+                             cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        rules = json.loads(res.stdout or "{}").get("rules")
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return None
+    return rules if isinstance(rules, list) else None
+
+
+LINT_KEYS = ("lintFindings", "lintBlocker", "lintMajor", "lintMinor")
+
+
 def measure_handoff(lines: dict, ws: int) -> dict:
     """al-lint findings and forbidden comments on the AI lines of `lines`
-    ({repo: {relpath: {hash: [ts, writer]}}}), as the files are on disk now."""
+    ({repo: {relpath: {hash: [ts, writer]}}}), as the files are on disk now. A check that did not
+    run on every one of those files has no fields in the result: 0 means checked and clean."""
     import subprocess
 
     here = os.path.dirname(os.path.abspath(__file__))
-    lint = os.path.join(here, "..", "al-lint", "al-lint.sh")
     guard = os.path.join(here, "..", "comment-guard", "comment_guard.py")
     out = {"ws": ws, "lintFindings": 0, "lintBlocker": 0, "lintMajor": 0,
            "lintMinor": 0, "commentHits": 0, "filesChecked": 0, "rules": {}}
+    linted = scanned = True
     for repo, files in lines.items():
         rels = [r for r in files if os.path.isfile(os.path.join(repo, r))]
         if not rels:
@@ -630,13 +677,9 @@ def measure_handoff(lines: dict, ws: int) -> dict:
             lines = texts.get(r) or []
             return 0 < n <= len(lines) and line_hash(lines[n - 1]) in files.get(r, {})
 
-        try:
-            res = subprocess.run(["bash", lint, *rels, "--root", repo, "--format", "json", "--examples", "2000"],
-                                 cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
-            data = json.loads(res.stdout or "{}")
-        except (OSError, ValueError, subprocess.SubprocessError):
-            data = {}
-        for rule in data.get("rules") or []:
+        rules = run_lint(repo, rels) if linted else None
+        linted = rules is not None
+        for rule in rules or []:
             rid = str(rule.get("id") or "")
             sev = str(rule.get("severity") or "minor")
             for ex in rule.get("examples") or []:
@@ -650,12 +693,18 @@ def measure_handoff(lines: dict, ws: int) -> dict:
         try:
             res = subprocess.run([sys.executable, guard, "scan", *rels], cwd=repo, capture_output=True,
                                  text=True, encoding="utf-8", errors="replace", timeout=60)
+            scanned = scanned and "forbidden comment(s)" in res.stderr
             for ln in res.stdout.splitlines():
                 m = re.match(r"^(.+?):(\d+):", ln)
                 if m and is_ai(m.group(1).replace("\\", "/"), int(m.group(2))):
                     out["commentHits"] += 1
         except (OSError, subprocess.SubprocessError):
-            pass
+            scanned = False
+    if not linted or not out["filesChecked"]:
+        for k in (*LINT_KEYS, "rules"):
+            del out[k]
+    if not scanned or not out["filesChecked"]:
+        del out["commentHits"]
     out["at"] = round(time.time())
     return out
 
@@ -758,8 +807,7 @@ def work_measurements(seg: dict, hand: dict | None = None) -> dict:
          "catchLines": sum(c["lines"] for c in catches), "workEndedAt": round(seg["end"]),
          "aiTestLines": seg.get("testLines", 0)}
     if hand and hand.get("ws") == seg["ws"]:
-        for k in ("lintFindings", "lintBlocker", "lintMajor", "lintMinor", "commentHits", "filesChecked"):
-            m[k] = hand.get(k, 0)
+        m.update({k: hand[k] for k in (*LINT_KEYS, "commentHits", "filesChecked") if k in hand})
     if lat:
         m["catchLatencyP50S"] = lat[len(lat) // 2]
         m["catchLatencyMaxS"] = lat[-1]
@@ -962,6 +1010,8 @@ def _self_test_git(tdir: str, base: float) -> list[tuple[str, bool]]:
     subprocess.run(["git", "-C", repo, "init", "-q", "-b", "main"], capture_output=True)
     head = ["codeunit 50100 X", "{"]
     commit(base - 2 * day, "init", "\n".join(head + ["}", ""]))
+    with open(os.path.join(repo, "src", "Quantit\u00e0.al"), "w", encoding="utf-8") as fh:
+        fh.write("codeunit 50104 Q\n{\nQtyG := 7;\n}\n")
     commit(base + 3600, "feat: totale", "\n".join(head + ["LineA := 1;", "LineB := 22;", "LineC := 3;", "}", ""]))
     commit(base + 5 * day, "fix: totale sbagliato",
            "\n".join(head + ["LineA := 1;", "LineB := 22;", "LineC := 4;", "}", ""]))
@@ -983,13 +1033,18 @@ def _self_test_git(tdir: str, base: float) -> list[tuple[str, bool]]:
     rec = {"segments": [{"start": base, "end": base + 120, "writers": {"al-developer": 6}}],
            "lines": {os.path.normcase(repo): {rel: ai, "src/Z.al": never, "src/W.al": branch}}}
     hist = {os.path.normcase(repo): repo_history(repo, base - day)}
+    accented = churn({"segments": rec["segments"], "lines": {os.path.normcase(repo): {
+        "src/Quantit\u00e0.al": {line_hash("QtyG := 7;"): [base + 60, "al-developer"]}}}}, hist, 7)
     c7 = churn(rec, hist, 7)
     c1 = churn(rec, hist, 1)
 
     al_file = os.path.join(repo, "src", "Y.al")
     with open(al_file, "w", encoding="utf-8") as fh:
         fh.write("\n".join(["codeunit 50101 Y", "{", "    " + "/" * 2 + " explains the total, should not be here",
-                            "    procedure Run()", "    begin", "    end;", "}", ""]))
+                            "    procedure Run()", "    var", "        Cust: Record Customer;", "    begin",
+                            "        if Cust.FindSet() then", "            repeat",
+                            "                Commit();", "            until Cust.Next() = 0;",
+                            "    end;", "}", ""]))
     tr = os.path.join(tdir, "handoff.jsonl")
     with open(tr, "w", encoding="utf-8") as fh:
         fh.write(json.dumps({"type": "assistant", "timestamp": "2027-01-15T08:00:00Z", "cwd": repo,
@@ -999,6 +1054,15 @@ def _self_test_git(tdir: str, base: float) -> list[tuple[str, bool]]:
         fh.write(json.dumps({"type": "user", "timestamp": "2027-01-15T08:00:01Z",
                              "message": {"content": [{"type": "tool_result", "tool_use_id": "w1", "content": "ok"}]}}) + "\n")
     hand = handoff(tr)["handoff"]
+    real = globals().get("git_bash")
+    globals()["git_bash"] = lambda: os.path.join(tdir, "no-bash.exe")
+    try:
+        broken = handoff(tr)["handoff"]
+    finally:
+        globals()["git_bash"] = real
+    seg = dict(rec["segments"][0], ws=0, activeS=0, wallS=0, nights=0, humanTurns=0, corrections=0, catches=[],
+               catchesTotal=0, selfFixLines=0, rejects=0, files=1)
+    sent, unsent = work_measurements(seg, hand), work_measurements(seg, broken)
     return [
         ("git history read from every branch", len(hist[os.path.normcase(repo)]) == 3),
         ("lines committed as written are adopted", c7["adopted"] == 3),
@@ -1011,7 +1075,54 @@ def _self_test_git(tdir: str, base: float) -> list[tuple[str, bool]]:
         ("days from commit to change", abs(c7.get("medianDaysToChange", 0) - 5.0) < 0.1),
         ("horizon cuts later changes", c1["changedAfterCommit"] == 0),
         ("handoff counts the AI's forbidden comment", hand["commentHits"] == 1 and hand["filesChecked"] == 1),
-        ("handoff lint ran", "lintFindings" in hand),
+        ("handoff lint ran and found the Commit in the loop", hand.get("lintFindings", 0) >= 1
+         and "microsoft/knowledge/performance/avoid-commit-inside-loops.md" in hand.get("rules", {})
+         and sent.get("lintFindings") == hand.get("lintFindings")),
+        ("handoff: lint did not run -> no lint fields, not 0",
+         not [k for k in unsent if k.startswith("lint")] and unsent.get("commentHits") == 1),
+        ("git history: an accented file name is matched", accented["adopted"] == 1),
+    ] + _self_test_bash(tdir)
+
+
+def _self_test_bash(tdir: str) -> list[tuple[str, bool]]:
+    """The bash that runs al-lint is Git's, also with a space in its path, never the WSL launcher."""
+    keys = ("CLAUDE_CODE_GIT_BASH_PATH", "ProgramFiles", "ProgramW6432", "LOCALAPPDATA", "ProgramFiles(x86)", "PATH")
+    if os.name != "nt":
+        return [("bash: from PATH outside Windows", git_bash() == "bash")]
+    backup = {k: os.environ.get(k) for k in keys}
+
+    def fake(*parts: str) -> str:
+        p = os.path.join(tdir, "Program Files", *parts)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write("")
+        return p
+
+    try:
+        for k in keys:
+            os.environ.pop(k, None)
+        system = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32")
+        os.environ["PATH"] = system
+        wsl = git_bash()
+        beside = fake("Portable", "Git", "bin", "bash.exe")
+        os.environ["PATH"] = os.pathsep.join([system, os.path.dirname(fake("Portable", "Git", "cmd", "git.exe"))])
+        by_git = git_bash()
+        folder = fake("Git", "bin", "bash.exe")
+        os.environ["ProgramFiles"] = os.path.join(tdir, "Program Files")
+        by_folder = git_bash()
+        os.environ["CLAUDE_CODE_GIT_BASH_PATH"] = beside
+        by_env = git_bash()
+    finally:
+        for k, v in backup.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return [
+        ("bash: the WSL launcher is never used", wsl == ""),
+        ("bash: found next to git.exe", bool(by_git) and os.path.samefile(by_git, beside)),
+        ("bash: the install folder comes before git.exe", by_folder == folder),
+        ("bash: Claude Code's own path wins", by_env == beside),
     ]
 
 

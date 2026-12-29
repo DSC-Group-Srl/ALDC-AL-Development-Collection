@@ -1,4 +1,18 @@
 # ALDC Core Changelog
+## [11.7.1] - 2026-12-29
+
+### Fixed
+
+- **Two sessions can no longer use the same test environment at once**: only the session that holds the lane lock releases it, and a lock in use never looks abandoned.
+- **`cleanup_merged.sh` keeps a branch just created**: with no commits of its own yet, it was taken for merged and deleted.
+- **`sync_main_test.sh --fix`** leaves the branch as it was when a later merge conflicts, as its message says.
+- **BCQuality updates again after an interrupted download**: the lock left behind expires.
+- **Accented paths and Windows line endings**: answers, spec checks, large-file reads and telemetry work under a path such as `C:\Users\Nicolò`, and specs with CRLF line endings are checked.
+- **Release guard**: `2>&1` and the other redirections no longer make a single `gh workflow run` look like several commands, nor hide the workflow name.
+- **Generic agents**: research, reports and tasks that forbid touching `.al` files are no longer launched as `al-developer`.
+- **A second Issue in the same session**: `BC Issue: <number>` in a new brief moves the session to that Issue; before, telemetry and notes stayed on the first.
+- **Telemetry**: al-lint really runs at hand-off (it always reported 0 on Windows; now the fields are absent when it cannot run), the reasons in the `Rework:` line are the ones the parser knows, a conductor run is credited to its own session, a failed version report is sent again, and `report.py` no longer stops on a Windows console.
+
 ## [11.7.0] - 2026-12-29
 
 ### Added

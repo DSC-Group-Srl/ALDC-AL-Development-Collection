@@ -20,8 +20,14 @@
     A project's aldc.yaml (if present) can still override home/entryPoint/url/
     ref/pinnedCommit for advanced/pinned use, but is no longer required.
 
-    Emits the Copilot hook output contract on stdout. Messages avoid " and \ so
-    plain interpolation is valid JSON.
+    LOCK: same protocol as precondition_hook.sh (see its header). A lock folder older
+    than $env:BCQUALITY_LOCK_STALE_S (default 3600) is taken over in place by exactly
+    one session, and a sync removes the lock only while it is still its own. The folder
+    is made elsewhere and renamed into place: New-Item looks first and creates after,
+    so two sessions could both get it.
+
+    Emits the Copilot hook output contract on stdout. Emit escapes the
+    backslashes of Windows paths and the quotes.
 #>
 param([string]$Event = 'SessionStart')
 
@@ -120,19 +126,55 @@ $errfile = "$bcqHome.log.err"
 $syncscript = "$bcqHome.sync.ps1"
 
 function Emit($text) {
-    # $text must be free of " and \ (kept that way below) so this stays valid JSON.
+    $text = $text.Replace('\', '\\').Replace('"', '\"')
     Write-Output ('{"hookSpecificOutput":{"hookEventName":"' + $Event + '","additionalContext":"' + $text + '"}}')
 }
 
+$lockStaleS = if ($env:BCQUALITY_LOCK_STALE_S) { [int]$env:BCQUALITY_LOCK_STALE_S } else { 3600 }
+
+function Get-LockId {
+    if (-not [System.IO.Directory]::Exists($lockdir)) { return $null }
+    return ([DateTimeOffset][System.IO.Directory]::GetLastWriteTimeUtc($lockdir)).ToUnixTimeSeconds()
+}
+
+function New-LockFolder([string]$Path) {
+    $own = "$Path.new-$([guid]::NewGuid().ToString('N'))"
+    try {
+        [System.IO.Directory]::CreateDirectory($own) | Out-Null
+        [System.IO.Directory]::Move($own, $Path)
+        return $true
+    }
+    catch {
+        Remove-Item -Path $own -Force -ErrorAction SilentlyContinue
+        return $false
+    }
+}
+
 function Acquire-Lock {
-    try { New-Item -ItemType Directory -Path $lockdir -ErrorAction Stop | Out-Null; return $true }
-    catch { return $false }
+    if (New-LockFolder $lockdir) { return $true }
+    $seen = Get-LockId
+    if ($null -eq $seen) { return $false }
+    $nowS = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    if (($nowS - $seen) -le $lockStaleS) { return $false }
+    $claim = "$lockdir.takeover-$seen-$([math]::Floor($nowS / 3600))"
+    if (-not (New-LockFolder $claim)) { return $false }
+    $taken = $false
+    try {
+        if ((Get-LockId) -eq $seen) {
+            [System.IO.Directory]::SetLastWriteTimeUtc($lockdir, [DateTime]::UtcNow)
+            $taken = $true
+        }
+    }
+    catch { $taken = $false }
+    Remove-Item -Path $claim -Force -ErrorAction SilentlyContinue
+    return $taken
 }
 
 # Writes a standalone sync script (paths baked in) and launches it as a genuinely
 # separate, hidden process via Start-Process — it outlives this hook process
 # regardless of whether the hook's own host exits right after emitting output.
 function Spawn-BackgroundSync {
+    $lockId = Get-LockId
     $body = @"
 `$ErrorActionPreference = 'Continue'
 try {
@@ -164,12 +206,15 @@ try {
     }
 }
 finally {
-    Remove-Item -Path '$lockdir' -Recurse -Force -ErrorAction SilentlyContinue
+    if ([System.IO.Directory]::Exists('$lockdir')) {
+        `$id = ([DateTimeOffset][System.IO.Directory]::GetLastWriteTimeUtc('$lockdir')).ToUnixTimeSeconds()
+        if ("`$id" -eq '$lockId') { Remove-Item -Path '$lockdir' -Recurse -Force -ErrorAction SilentlyContinue }
+    }
 }
 "@
     Set-Content -Path $syncscript -Value $body -Encoding utf8
     Start-Process -FilePath 'powershell' `
-        -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $syncscript) `
+        -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$syncscript`"") `
         -WindowStyle Hidden -RedirectStandardOutput $logfile -RedirectStandardError $errfile | Out-Null
 }
 
